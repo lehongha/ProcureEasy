@@ -1,0 +1,630 @@
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- storage (per-device conveniences only) ---------- */
+  var LS = {
+    get: function (k, d) { try { var v = localStorage.getItem('pr_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem('pr_' + k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
+  };
+
+  /* ---------- i18n ---------- */
+  var I18N = {
+    vi: {
+      appTitle: 'Yêu cầu mua hàng', navNew: 'Tạo yêu cầu', navFind: 'Tra cứu', navRecent: 'Của tôi',
+      newTitle: 'Tạo yêu cầu mua hàng', newSub: 'Chọn hàng trong danh mục. Hàng không có trong danh mục: gõ tên, nhập ĐVT và giá ước tính.',
+      editTitle: 'Sửa yêu cầu {id}', reorderTitle: 'Đặt lại từ {id}',
+      department: 'Bộ phận', choose: '— Chọn —', requesterName: 'Người yêu cầu', requesterEmail: 'Email nhận thông báo',
+      neededBy: 'Ngày cần hàng', urgent: 'Gấp', note: 'Ghi chú chung', notePh: 'Mục đích sử dụng, nơi giao hàng…',
+      items: 'Danh sách hàng', item: 'Mặt hàng', itemPh: 'Gõ để tìm trong danh mục…', unit: 'ĐVT', qty: 'SL',
+      unitPrice: 'Đơn giá', amount: 'Thành tiền', lineNotePh: 'Ghi chú cho dòng này (màu, quy cách…) — không bắt buộc',
+      addItem: '+ Thêm mặt hàng', remove: 'Xóa dòng', customHint: 'Ngoài danh mục — nhập ĐVT và đơn giá ước tính',
+      subtotal: 'Cộng tiền hàng', vat: 'VAT', total: 'Tổng cộng (gồm VAT)',
+      needsApproval: 'Tổng vượt {x} đ — cần trưởng bộ phận phê duyệt trước khi chuyển Phòng Mua hàng.',
+      submit: 'Gửi yêu cầu', save: 'Lưu thay đổi', discard: 'Bỏ thay đổi', sending: 'Đang gửi…',
+      required: 'Vui lòng điền: ', errItems: 'Cần ít nhất 1 mặt hàng có số lượng lớn hơn 0.',
+      errCustom: 'Dòng {n}: nhập ĐVT và đơn giá ước tính.', errName: 'Dòng {n}: nhập tên mặt hàng.', errEmail: 'Email không hợp lệ.',
+      pastDate: 'Ngày cần hàng đã qua.',
+      doneTitle: 'Đã gửi yêu cầu {id}', doneText: 'Link bên dưới dùng để xem, sửa, hủy hoặc đặt lại yêu cầu. Link cũng đã được gửi vào email của bạn.',
+      doneApproval: 'Yêu cầu vượt hạn mức nên đã được gửi tới trưởng bộ phận để phê duyệt.',
+      savedTitle: 'Đã lưu thay đổi', viewRequest: 'Xem yêu cầu', newAnother: 'Tạo yêu cầu khác', copy: 'Sao chép', copied: 'Đã sao chép link',
+      reqId: 'Mã yêu cầu', status: 'Trạng thái', createdAt: 'Ngày tạo', updatedAt: 'Cập nhật', handledBy: 'Người xử lý',
+      procNote: 'Ghi chú của Phòng Mua hàng', cancelReason: 'Lý do hủy', approval: 'Phê duyệt', history: 'Lịch sử',
+      edit: 'Sửa', cancelReq: 'Hủy yêu cầu', reorder: 'Đặt lại', message: 'Nhắn Phòng Mua hàng', yourLink: 'Link riêng của yêu cầu này',
+      reasonPh: 'Lý do hủy (bắt buộc)', confirmCancel: 'Xác nhận hủy', cancelDirect: 'Yêu cầu sẽ bị hủy ngay.',
+      cancelAsk: 'Phòng Mua hàng đã bắt đầu xử lý. Yêu cầu hủy sẽ được gửi để Phòng Mua hàng quyết định.',
+      lockedInfo: 'Phòng Mua hàng đã bắt đầu xử lý nên không thể sửa. Hãy nhắn tin nếu cần thay đổi, hoặc gửi yêu cầu hủy.',
+      msgPh: 'Nội dung tin nhắn…', send: 'Gửi', close: 'Đóng', msgSent: 'Đã gửi tin nhắn.', cancelled: 'Đã hủy yêu cầu.', cancelAsked: 'Đã gửi yêu cầu hủy.',
+      archived: 'Yêu cầu đã được lưu trữ — chỉ xem và đặt lại.',
+      findTitle: 'Tra cứu yêu cầu', findSub: 'Nhập mã yêu cầu và email đã dùng khi gửi.', find: 'Tìm',
+      recentTitle: 'Yêu cầu của tôi trên thiết bị này', recentSub: 'Danh sách được lưu trên trình duyệt này. Ở máy khác, hãy dùng link trong email hoặc mục Tra cứu.',
+      recentEmpty: 'Chưa có yêu cầu nào trên thiết bị này.',
+      approvalTitle: 'Phê duyệt yêu cầu {id}', approve: 'Phê duyệt', reject: 'Từ chối', approvalNotePh: 'Ghi chú (bắt buộc khi từ chối)',
+      decided: 'Yêu cầu này đã được xử lý. Trạng thái hiện tại: ', approvedOk: 'Đã phê duyệt. Người yêu cầu sẽ nhận được email.',
+      rejectedOk: 'Đã từ chối. Người yêu cầu sẽ nhận được email.', back: 'Quay lại', loadErr: 'Không tải được dữ liệu',
+      edited: 'Đã sửa — cần phê duyệt lại', custom: 'ngoài danh mục', by: 'bởi'
+    },
+    en: {
+      appTitle: 'Purchase Requests', navNew: 'New request', navFind: 'Find', navRecent: 'Mine',
+      newTitle: 'New purchase request', newSub: 'Pick items from the catalog. For anything not listed, type its name and enter a unit and estimated price.',
+      editTitle: 'Edit request {id}', reorderTitle: 'Reorder from {id}',
+      department: 'Department', choose: '— Select —', requesterName: 'Requester', requesterEmail: 'Email for notifications',
+      neededBy: 'Needed by', urgent: 'Urgent', note: 'General note', notePh: 'Purpose, delivery location…',
+      items: 'Items', item: 'Item', itemPh: 'Type to search the catalog…', unit: 'Unit', qty: 'Qty',
+      unitPrice: 'Unit price', amount: 'Amount', lineNotePh: 'Note for this line (colour, spec…) — optional',
+      addItem: '+ Add item', remove: 'Remove line', customHint: 'Not in catalog — enter a unit and estimated price',
+      subtotal: 'Subtotal', vat: 'VAT', total: 'Total (incl. VAT)',
+      needsApproval: 'Total exceeds {x} VND — department head approval is required before it reaches Procurement.',
+      submit: 'Submit request', save: 'Save changes', discard: 'Discard changes', sending: 'Sending…',
+      required: 'Please fill in: ', errItems: 'Add at least one item with a quantity above 0.',
+      errCustom: 'Line {n}: enter a unit and estimated price.', errName: 'Line {n}: enter the item name.', errEmail: 'Invalid email.',
+      pastDate: 'The needed-by date is in the past.',
+      doneTitle: 'Request {id} submitted', doneText: 'Use the link below to view, edit, cancel or reorder this request. It has also been emailed to you.',
+      doneApproval: 'The request is above the approval limit, so it was sent to your department head for approval.',
+      savedTitle: 'Changes saved', viewRequest: 'View request', newAnother: 'Create another', copy: 'Copy', copied: 'Link copied',
+      reqId: 'Request ID', status: 'Status', createdAt: 'Created', updatedAt: 'Updated', handledBy: 'Handled by',
+      procNote: 'Procurement note', cancelReason: 'Cancel reason', approval: 'Approval', history: 'History',
+      edit: 'Edit', cancelReq: 'Cancel request', reorder: 'Reorder', message: 'Message Procurement', yourLink: 'Private link to this request',
+      reasonPh: 'Reason for cancelling (required)', confirmCancel: 'Confirm cancel', cancelDirect: 'The request will be cancelled immediately.',
+      cancelAsk: 'Procurement has started processing. Your cancellation request will be sent to Procurement to decide.',
+      lockedInfo: 'Procurement has started processing, so this can no longer be edited. Send a message if something must change, or request cancellation.',
+      msgPh: 'Your message…', send: 'Send', close: 'Close', msgSent: 'Message sent.', cancelled: 'Request cancelled.', cancelAsked: 'Cancellation requested.',
+      archived: 'This request is archived — view and reorder only.',
+      findTitle: 'Find a request', findSub: 'Enter the request ID and the email used when submitting.', find: 'Find',
+      recentTitle: 'My requests on this device', recentSub: 'This list is stored in this browser. On another device, use the link in your email or Find.',
+      recentEmpty: 'No requests on this device yet.',
+      approvalTitle: 'Approve request {id}', approve: 'Approve', reject: 'Reject', approvalNotePh: 'Note (required when rejecting)',
+      decided: 'This request has already been decided. Current status: ', approvedOk: 'Approved. The requester will be emailed.',
+      rejectedOk: 'Rejected. The requester will be emailed.', back: 'Back', loadErr: 'Could not load data',
+      edited: 'Edited — needs re-approval', custom: 'not in catalog', by: 'by'
+    }
+  };
+  var STATUS = {
+    'Pending Approval': { vi: 'Chờ duyệt', en: 'Pending approval', cls: 's-pending' },
+    'New': { vi: 'Mới', en: 'New', cls: 's-new' },
+    'Processing': { vi: 'Đang xử lý', en: 'Processing', cls: 's-processing' },
+    'Ordered': { vi: 'Đã đặt hàng', en: 'Ordered', cls: 's-ordered' },
+    'Delivered': { vi: 'Đã giao', en: 'Delivered', cls: 's-delivered' },
+    'Rejected': { vi: 'Bị từ chối', en: 'Rejected', cls: 's-rejected' },
+    'Cancel Requested': { vi: 'Chờ hủy', en: 'Cancel requested', cls: 's-cancelreq' },
+    'Cancelled': { vi: 'Đã hủy', en: 'Cancelled', cls: 's-cancelled' }
+  };
+  var STEPS = ['New', 'Processing', 'Ordered', 'Delivered'];
+
+  var S = { lang: LS.get('lang', 'vi') === 'en' ? 'en' : 'vi', boot: null, cat: { byLabel: {}, byCode: {}, byName: {} }, form: null, view: null, redraw: null };
+  var app = document.getElementById('app');
+
+  function t(k, vars) {
+    var s = (I18N[S.lang][k] != null ? I18N[S.lang][k] : I18N.vi[k]) || k;
+    if (vars) Object.keys(vars).forEach(function (v) { s = s.split('{' + v + '}').join(vars[v]); });
+    return s;
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function money(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); }
+  function stLabel(s) { var x = STATUS[s]; return x ? x[S.lang] : s; }
+  function stBadge(s) { var x = STATUS[s]; return '<span class="badge ' + (x ? x.cls : '') + '">' + esc(stLabel(s)) + '</span>'; }
+  function fmtDate(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (iso || ''); }
+  function todayISO() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+  function errMsg(e) { return String((e && e.message) || e || '').replace(/^(Error|Exception|ScriptError):\s*/i, ''); }
+  function requestUrl(id, tok) { return (BOOT.baseUrl || '') + '?id=' + encodeURIComponent(id) + '&t=' + encodeURIComponent(tok); }
+
+  function api(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      r[fn].apply(r, args);
+    });
+  }
+
+  var toastTimer;
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+  function loading() { app.innerHTML = '<div class="loading"><span class="spinner"></span></div>'; }
+  function showError(e) {
+    app.innerHTML = '<div class="card"><div class="banner err">' + esc(t('loadErr')) + ': ' + esc(errMsg(e)) + '</div>' +
+      '<div class="actions"><button class="btn" type="button" data-nav="new">' + esc(t('navNew')) + '</button></div></div>';
+  }
+  function busy(btn, on) {
+    if (!btn) return;
+    if (on) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> ' + esc(t('sending')); }
+    else { btn.disabled = false; if (btn.dataset.label) btn.innerHTML = btn.dataset.label; }
+  }
+
+  function copyText(text) {
+    var done = function () { toast(t('copied')); };
+    var fallback = function () {
+      var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ } document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  }
+
+  function remember(entry) {
+    var list = LS.get('recent', []).filter(function (x) { return x && x.id !== entry.id; });
+    list.unshift(entry);
+    LS.set('recent', list.slice(0, 40));
+  }
+
+  /* ---------- chrome ---------- */
+  var paintedLogo = null;
+  function paintLogo(logo) {
+    logo = logo || { type: 'text', text: '🛒' };
+    var key = logo.type + '|' + (logo.src || logo.text);
+    if (key === paintedLogo) return;
+    paintedLogo = key;
+    var el = document.getElementById('brandLogo');
+    el.textContent = '';
+    if (logo.type === 'img' && /^https:\/\//.test(logo.src || '')) {
+      var img = document.createElement('img');
+      img.src = logo.src;
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      img.onerror = function () { el.textContent = '🛒'; };
+      el.appendChild(img);
+    } else {
+      el.textContent = logo.text || '🛒';
+    }
+  }
+
+  function paintChrome() {
+    document.documentElement.lang = S.lang;
+    var brand = (S.boot && S.boot.brand) || BOOT.brand || {};
+    var name = brand.name || 'ProcureEasy';
+    document.getElementById('brandTitle').textContent = name;
+    document.getElementById('brandSub').textContent = (brand.company ? brand.company + ' · ' : '') + t('appTitle');
+    paintLogo(brand.logo);
+    document.title = name + ' — ' + t('appTitle');
+    document.getElementById('navNew').textContent = t('navNew');
+    document.getElementById('navFind').textContent = t('navFind');
+    document.getElementById('navRecent').textContent = t('navRecent');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-lang]'), function (b) { b.classList.toggle('on', b.dataset.lang === S.lang); });
+    Array.prototype.forEach.call(document.querySelectorAll('.nav > [data-nav]'), function (b) { b.classList.toggle('active', b.dataset.nav === S.view); });
+  }
+
+  document.addEventListener('click', function (ev) {
+    var l = ev.target.closest('[data-lang]');
+    if (l) { S.lang = l.dataset.lang; LS.set('lang', S.lang); paintChrome(); if (S.redraw) S.redraw(); return; }
+    var n = ev.target.closest('[data-nav]');
+    if (n) { ev.preventDefault(); go(n.dataset.nav); }
+  });
+
+  function go(view) {
+    if (view === 'new') return showForm({ mode: 'new' });
+    if (view === 'find') return showFind();
+    if (view === 'recent') return showRecent();
+  }
+
+  /* ---------- catalog ---------- */
+  function catLabel(c) { return c.name + ' [' + c.unit + ']'; }
+  function indexCatalog() {
+    var byName = {};
+    S.boot.catalog.forEach(function (c) {
+      S.cat.byCode[c.code] = c;
+      S.cat.byLabel[catLabel(c)] = c;
+      var k = c.name.toLowerCase();
+      byName[k] = byName[k] ? 'dup' : c;
+    });
+    Object.keys(byName).forEach(function (k) { if (byName[k] !== 'dup') S.cat.byName[k] = byName[k]; });
+  }
+  function matchCatalog(text) {
+    var v = String(text || '').trim();
+    return S.cat.byLabel[v] || S.cat.byName[v.toLowerCase()] || null;
+  }
+
+  /* ---------- form ---------- */
+  function blankLine() { return { code: '', name: '', unit: '', price: '', qty: 1, note: '', vat: S.boot.defaultVat, custom: false }; }
+
+  function linesFrom(items) {
+    return (items || []).map(function (it) {
+      var c = it.code && S.cat.byCode[it.code];
+      if (c) return { code: c.code, name: c.name, unit: c.unit, price: c.price, qty: it.qty, note: it.note || '', vat: c.vat, custom: false };
+      return { code: '', name: it.name, unit: it.unit, price: it.price, qty: it.qty, note: it.note || '', vat: S.boot.defaultVat, custom: true };
+    });
+  }
+
+  function showForm(opts) {
+    var me = LS.get('me', {});
+    var src = opts.src;
+    var f = { mode: opts.mode, id: src ? src.id : '', token: opts.token || '' };
+    if (src && opts.mode === 'edit') {
+      f.department = src.department; f.requesterName = src.requesterName; f.requesterEmail = src.requesterEmail;
+      f.neededBy = src.neededBy; f.urgent = src.urgent; f.note = src.note;
+    } else {
+      f.department = (src && src.department) || me.department || ''; f.requesterName = me.name || (src && src.requesterName) || '';
+      f.requesterEmail = me.email || (src && src.requesterEmail) || ''; f.neededBy = ''; f.urgent = false; f.note = src ? src.note : '';
+    }
+    if (S.boot.departments.indexOf(f.department) < 0) f.department = '';
+    f.lines = src ? linesFrom(src.items) : [blankLine()];
+    if (!f.lines.length) f.lines = [blankLine()];
+    S.form = f;
+    S.view = opts.mode === 'new' ? 'new' : 'form';
+    S.redraw = renderForm;
+    renderForm();
+  }
+
+  function renderForm() {
+    var f = S.form, b = S.boot;
+    paintChrome();
+    var title = f.mode === 'edit' ? t('editTitle', { id: f.id }) : f.mode === 'reorder' ? t('reorderTitle', { id: f.id }) : t('newTitle');
+    var opts = '<option value="">' + esc(t('choose')) + '</option>' + b.departments.map(function (d) {
+      return '<option' + (d === f.department ? ' selected' : '') + '>' + esc(d) + '</option>';
+    }).join('');
+    app.innerHTML =
+      '<form class="card" id="reqForm" novalidate>' +
+      '<h1>' + esc(title) + '</h1><p class="sub">' + esc(t('newSub')) + '</p>' +
+      '<div class="grid">' +
+      '<label class="f span-2"><span class="req">' + esc(t('department')) + '</span><select id="fDept" required>' + opts + '</select></label>' +
+      '<label class="f"><span class="req">' + esc(t('neededBy')) + '</span><input type="date" id="fNeeded" min="' + todayISO() + '" value="' + esc(f.neededBy) + '"></label>' +
+      '<label class="check"><input type="checkbox" id="fUrgent"' + (f.urgent ? ' checked' : '') + '> ' + esc(t('urgent')) + '</label>' +
+      '<label class="f span-2"><span class="req">' + esc(t('requesterName')) + '</span><input type="text" id="fName" maxlength="100" autocomplete="name" value="' + esc(f.requesterName) + '"></label>' +
+      '<label class="f span-2"><span class="req">' + esc(t('requesterEmail')) + '</span><input type="email" id="fEmail" maxlength="150" autocomplete="email" value="' + esc(f.requesterEmail) + '"></label>' +
+      '<label class="f span-4">' + esc(t('note')) + '<textarea id="fNote" maxlength="1000" placeholder="' + esc(t('notePh')) + '">' + esc(f.note) + '</textarea></label>' +
+      '</div></form>' +
+      '<div class="card"><h2>' + esc(t('items')) + '</h2>' +
+      '<div class="lines-head"><span>#</span><span>' + esc(t('item')) + '</span><span>' + esc(t('unit')) + '</span><span class="num">' + esc(t('qty')) +
+      '</span><span class="num">' + esc(t('unitPrice')) + '</span><span class="num">' + esc(t('amount')) + '</span><span></span></div>' +
+      '<div id="lines"></div>' +
+      '<button type="button" class="btn link" id="addLine">' + esc(t('addItem')) + '</button>' +
+      '<datalist id="catList">' + b.catalog.map(function (c) { return '<option value="' + esc(catLabel(c)) + '">' + esc(money(c.price)) + ' đ</option>'; }).join('') + '</datalist>' +
+      '<div class="totals" id="totals"></div><div id="approvalBanner"></div><div id="formErr"></div>' +
+      '<div class="actions"><button type="button" class="btn primary" id="submitBtn">' + esc(f.mode === 'edit' ? t('save') : t('submit')) + '</button>' +
+      (f.mode === 'edit' ? '<button type="button" class="btn" id="discardBtn">' + esc(t('discard')) + '</button>' : '') + '</div></div>';
+
+    var bind = function (id, key, prop) {
+      var el = document.getElementById(id);
+      el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'date' ? 'change' : 'input', function () { f[key] = el[prop || 'value']; });
+    };
+    bind('fDept', 'department'); bind('fNeeded', 'neededBy'); bind('fUrgent', 'urgent', 'checked');
+    bind('fName', 'requesterName'); bind('fEmail', 'requesterEmail'); bind('fNote', 'note');
+    document.getElementById('addLine').addEventListener('click', function () {
+      f.lines.push(blankLine()); renderLines();
+      var inputs = document.querySelectorAll('#lines .c-item input'); if (inputs.length) inputs[inputs.length - 1].focus();
+    });
+    document.getElementById('submitBtn').addEventListener('click', submitForm);
+    if (f.mode === 'edit') document.getElementById('discardBtn').addEventListener('click', function () { showRequest(f.id, f.token); });
+    var linesEl = document.getElementById('lines');
+    linesEl.addEventListener('input', onLineInput);
+    linesEl.addEventListener('change', onLineInput);
+    linesEl.addEventListener('click', function (ev) {
+      var del = ev.target.closest('[data-del]');
+      if (!del) return;
+      f.lines.splice(Number(del.dataset.del), 1);
+      if (!f.lines.length) f.lines.push(blankLine());
+      renderLines();
+    });
+    renderLines();
+  }
+
+  function lineAmount(l) { return Math.round((Number(l.price) || 0) * (Number(l.qty) || 0)); }
+
+  function renderLines() {
+    var f = S.form;
+    document.getElementById('lines').innerHTML = f.lines.map(function (l, i) {
+      var ro = l.code ? ' readonly' : '';
+      var label = l.code ? catLabel(S.cat.byCode[l.code] || l) : l.name;
+      return '<div class="line" data-i="' + i + '">' +
+        '<div class="line-main">' +
+        '<span class="c-no line-no">' + (i + 1) + '</span>' +
+        '<div class="c-item"><span class="m-label">' + esc(t('item')) + '</span><input type="text" list="catList" data-f="item" maxlength="200" placeholder="' + esc(t('itemPh')) + '" value="' + esc(label) + '" aria-label="' + esc(t('item')) + '">' +
+        '<div class="hint" data-hint' + (l.custom && l.name ? '' : ' hidden') + '>' + esc(t('customHint')) + '</div></div>' +
+        '<div class="c-unit"><span class="m-label">' + esc(t('unit')) + '</span><input type="text" data-f="unit" maxlength="30" value="' + esc(l.unit) + '"' + ro + ' aria-label="' + esc(t('unit')) + '"></div>' +
+        '<div class="c-qty"><span class="m-label">' + esc(t('qty')) + '</span><input type="number" class="num" data-f="qty" min="0" step="any" inputmode="decimal" value="' + esc(l.qty) + '" aria-label="' + esc(t('qty')) + '"></div>' +
+        '<div class="c-price"><span class="m-label">' + esc(t('unitPrice')) + '</span><input type="number" class="num" data-f="price" min="0" step="1" inputmode="numeric" value="' + esc(l.price) + '"' + ro + ' aria-label="' + esc(t('unitPrice')) + '"></div>' +
+        '<div class="c-amt line-amt"><span class="m-label">' + esc(t('amount')) + '</span><span data-amt>' + money(lineAmount(l)) + '</span></div>' +
+        '<button type="button" class="c-del icon-btn" data-del="' + i + '" title="' + esc(t('remove')) + '" aria-label="' + esc(t('remove')) + '">×</button>' +
+        '</div>' +
+        '<div class="line-extra"><span></span><input type="text" data-f="note" maxlength="300" placeholder="' + esc(t('lineNotePh')) + '" value="' + esc(l.note) + '"></div>' +
+        '</div>';
+    }).join('');
+    updateTotals();
+  }
+
+  function onLineInput(ev) {
+    var el = ev.target, row = el.closest('.line');
+    if (!row || !el.dataset.f) return;
+    var i = Number(row.dataset.i), l = S.form.lines[i], fld = el.dataset.f;
+    if (fld === 'item') {
+      var c = matchCatalog(el.value);
+      var unitEl = row.querySelector('[data-f=unit]'), priceEl = row.querySelector('[data-f=price]');
+      if (c) {
+        l.code = c.code; l.name = c.name; l.unit = c.unit; l.price = c.price; l.vat = c.vat; l.custom = false;
+        if (ev.type === 'change' && el.value !== catLabel(c)) el.value = catLabel(c);
+        unitEl.value = c.unit; priceEl.value = c.price; unitEl.readOnly = true; priceEl.readOnly = true;
+      } else {
+        if (l.code) { l.unit = ''; l.price = ''; unitEl.value = ''; priceEl.value = ''; }
+        l.code = ''; l.name = el.value.trim(); l.vat = S.boot.defaultVat; l.custom = true;
+        unitEl.readOnly = false; priceEl.readOnly = false;
+      }
+      row.querySelector('[data-hint]').hidden = !(l.custom && l.name);
+    } else if (fld === 'unit') l.unit = el.value;
+    else if (fld === 'qty') l.qty = el.value;
+    else if (fld === 'price') l.price = el.value;
+    else if (fld === 'note') l.note = el.value;
+    row.querySelector('[data-amt]').textContent = money(lineAmount(l));
+    updateTotals();
+  }
+
+  function calcTotals(lines) {
+    var sub = 0, tot = 0;
+    lines.forEach(function (l) { var a = lineAmount(l); sub += a; tot += Math.round(a * (1 + (Number(l.vat) || 0))); });
+    return { sub: sub, vat: tot - sub, total: tot };
+  }
+
+  function updateTotals() {
+    var x = calcTotals(S.form.lines);
+    document.getElementById('totals').innerHTML =
+      '<div><span>' + esc(t('subtotal')) + '</span><span>' + money(x.sub) + ' đ</span></div>' +
+      '<div><span>' + esc(t('vat')) + '</span><span>' + money(x.vat) + ' đ</span></div>' +
+      '<div class="grand"><span>' + esc(t('total')) + '</span><span>' + money(x.total) + ' đ</span></div>';
+    document.getElementById('approvalBanner').innerHTML = x.total > S.boot.threshold
+      ? '<div class="banner warn">' + esc(t('needsApproval', { x: money(S.boot.threshold) })) + '</div>' : '';
+  }
+
+  function validateForm() {
+    var f = S.form, miss = [];
+    if (!f.department) miss.push(t('department'));
+    if (!String(f.requesterName || '').trim()) miss.push(t('requesterName'));
+    if (!String(f.requesterEmail || '').trim()) miss.push(t('requesterEmail'));
+    if (!f.neededBy) miss.push(t('neededBy'));
+    if (miss.length) return t('required') + miss.join(', ');
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(String(f.requesterEmail).trim())) return t('errEmail');
+    var used = f.lines.filter(function (l) { return l.code || String(l.name || '').trim(); });
+    if (!used.length) return t('errItems');
+    for (var i = 0; i < f.lines.length; i++) {
+      var l = f.lines[i];
+      if (!l.code && !String(l.name || '').trim()) {
+        if (!String(l.unit || '').trim() && l.price === '') continue; // empty spare line: ignored
+        return t('errName', { n: i + 1 });
+      }
+      if (!(Number(l.qty) > 0)) return t('errItems');
+      if (!l.code && (!String(l.unit || '').trim() || l.price === '' || !(Number(l.price) >= 0))) return t('errCustom', { n: i + 1 });
+    }
+    return '';
+  }
+
+  function submitForm() {
+    var f = S.form, btn = document.getElementById('submitBtn'), errEl = document.getElementById('formErr');
+    var err = validateForm();
+    if (err) { errEl.innerHTML = '<div class="banner err">' + esc(err) + '</div>'; errEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    errEl.innerHTML = '';
+    var payload = {
+      department: f.department, requesterName: String(f.requesterName).trim(), requesterEmail: String(f.requesterEmail).trim(),
+      neededBy: f.neededBy, urgent: !!f.urgent, note: f.note || '', reorderOf: f.mode === 'reorder' ? f.id : '',
+      items: f.lines.filter(function (l) { return l.code || String(l.name || '').trim(); }).map(function (l) {
+        return { code: l.code, name: l.name, unit: l.unit, price: Number(l.price) || 0, qty: Number(l.qty), note: l.note || '' };
+      })
+    };
+    LS.set('me', { department: payload.department, name: payload.requesterName, email: payload.requesterEmail });
+    busy(btn, true);
+    var call = f.mode === 'edit' ? api('updateRequest', f.id, f.token, payload) : api('submitRequest', payload);
+    call.then(function (res) {
+      var tot = calcTotals(f.lines).total;
+      if (f.mode === 'edit') {
+        remember({ id: f.id, t: f.token, dept: payload.department, total: tot, date: todayISO() });
+        toast(t('savedTitle'));
+        showRequest(f.id, f.token);
+      } else {
+        remember({ id: res.id, t: res.token, dept: payload.department, total: tot, date: todayISO() });
+        showDone(res);
+      }
+    }).catch(function (e) {
+      busy(btn, false);
+      errEl.innerHTML = '<div class="banner err">' + esc(errMsg(e)) + '</div>';
+    });
+  }
+
+  function showDone(res) {
+    S.view = 'done';
+    S.redraw = function () { showDone(res); };
+    paintChrome();
+    var url = res.link || requestUrl(res.id, res.token);
+    app.innerHTML = '<div class="card"><div class="banner ok" style="margin:0 0 16px;font-size:16px"><b>✓ ' + esc(t('doneTitle', { id: res.id })) + '</b></div>' +
+      (res.status === 'Pending Approval' ? '<div class="banner warn" style="margin:0 0 16px">' + esc(t('doneApproval')) + '</div>' : '') +
+      '<p>' + esc(t('doneText')) + '</p>' +
+      '<div class="linkbox"><input type="text" readonly value="' + esc(url) + '" id="linkInput"><button class="btn" type="button" id="copyBtn">' + esc(t('copy')) + '</button></div>' +
+      '<div class="actions"><button class="btn primary" type="button" id="viewBtn">' + esc(t('viewRequest')) + '</button>' +
+      '<button class="btn" type="button" data-nav="new">' + esc(t('newAnother')) + '</button></div></div>';
+    document.getElementById('copyBtn').addEventListener('click', function () { copyText(url); });
+    document.getElementById('linkInput').addEventListener('focus', function (e) { e.target.select(); });
+    document.getElementById('viewBtn').addEventListener('click', function () { showRequest(res.id, res.token); });
+  }
+
+  /* ---------- request detail ---------- */
+  function stepper(status) {
+    if (['Rejected', 'Cancelled', 'Cancel Requested', 'Pending Approval'].indexOf(status) >= 0) return '';
+    var cur = STEPS.indexOf(status);
+    return '<div class="steps">' + STEPS.map(function (s, i) {
+      return '<div class="step' + (i <= cur ? ' done' : '') + (i === cur ? ' cur' : '') + '">' + esc(stLabel(s)) + '</div>';
+    }).join('') + '</div>';
+  }
+
+  function itemsTable(v) {
+    return '<div class="tbl-wrap"><table class="items"><thead><tr><th>#</th><th>' + esc(t('item')) + '</th><th>' + esc(t('unit')) +
+      '</th><th class="num">' + esc(t('qty')) + '</th><th class="num">' + esc(t('unitPrice')) + '</th><th class="num">' + esc(t('amount')) + '</th></tr></thead><tbody>' +
+      v.items.map(function (it, i) {
+        return '<tr><td>' + (i + 1) + '</td><td>' + esc(it.name) + (it.custom ? ' <span class="note">(' + esc(t('custom')) + ')</span>' : '') +
+          (it.note ? '<div class="note">' + esc(it.note) + '</div>' : '') + '</td><td>' + esc(it.unit) + '</td><td class="num">' + esc(it.qty) +
+          '</td><td class="num">' + money(it.price) + '</td><td class="num">' + money(it.amount) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<div class="totals"><div><span>' + esc(t('subtotal')) + '</span><span>' + money(v.subtotal) + ' đ</span></div>' +
+      '<div><span>' + esc(t('vat')) + '</span><span>' + money(v.vatAmount) + ' đ</span></div>' +
+      '<div class="grand"><span>' + esc(t('total')) + '</span><span>' + money(v.total) + ' đ</span></div></div>';
+  }
+
+  function infoGrid(v) {
+    var cells = [
+      [t('department'), v.department], [t('requesterName'), v.requesterName], [t('requesterEmail'), v.requesterEmail],
+      [t('neededBy'), fmtDate(v.neededBy)], [t('createdAt'), v.createdAt], [t('updatedAt'), v.updatedAt]
+    ];
+    if (v.handledBy) cells.push([t('handledBy'), v.handledBy]);
+    if (v.approval && v.approval !== 'Not required') cells.push([t('approval'), v.approval + (v.approvedBy ? ' — ' + v.approvedBy : '')]);
+    return '<dl class="info">' + cells.map(function (c) { return '<div><dt>' + esc(c[0]) + '</dt><dd>' + esc(c[1] || '—') + '</dd></div>'; }).join('') + '</dl>' +
+      (v.note ? '<div class="panel"><b>' + esc(t('note')) + ':</b> ' + esc(v.note) + '</div>' : '');
+  }
+
+  function showRequest(id, token) {
+    S.view = 'request';
+    paintChrome();
+    loading();
+    api('getRequest', id, token).then(function (v) {
+      remember({ id: v.id, t: token, dept: v.department, total: v.total, date: (v.createdAt || '').slice(0, 10) });
+      S.redraw = function () { renderRequest(v, token); };
+      renderRequest(v, token);
+    }).catch(showError);
+  }
+
+  function renderRequest(v, token) {
+    paintChrome();
+    var p = v.perms, url = requestUrl(v.id, token);
+    var notices = '';
+    if (v.archived) notices += '<div class="banner info">' + esc(t('archived')) + '</div>';
+    else if (!p.canEdit && p.canMessage) notices += '<div class="banner info">' + esc(t('lockedInfo')) + '</div>';
+    if (v.procurementNote) notices += '<div class="banner warn"><b>' + esc(t('procNote')) + ':</b> ' + esc(v.procurementNote) + '</div>';
+    if (v.cancelReason) notices += '<div class="banner err"><b>' + esc(t('cancelReason')) + ':</b> ' + esc(v.cancelReason) + '</div>';
+
+    app.innerHTML =
+      '<div class="card"><div class="req-head"><div><div class="muted">' + esc(t('reqId')) + '</div><h1>' + esc(v.id) +
+      (v.urgent ? '<span class="urgent">' + esc(t('urgent')) + '</span>' : '') + '</h1></div><div>' + stBadge(v.status) + '</div></div>' +
+      stepper(v.status) + infoGrid(v) + notices +
+      '<div class="actions">' +
+      (p.canEdit ? '<button class="btn primary" type="button" id="aEdit">' + esc(t('edit')) + '</button>' : '') +
+      (p.canReorder ? '<button class="btn" type="button" id="aReorder">' + esc(t('reorder')) + '</button>' : '') +
+      (p.canMessage ? '<button class="btn" type="button" id="aMsg">' + esc(t('message')) + '</button>' : '') +
+      (p.canCancel ? '<button class="btn danger" type="button" id="aCancel">' + esc(t('cancelReq')) + '</button>' : '') +
+      '</div><div id="actPanel"></div></div>' +
+      '<div class="card"><h2>' + esc(t('items')) + '</h2>' + itemsTable(v) + '</div>' +
+      '<div class="card"><h2>' + esc(t('yourLink')) + '</h2><div class="linkbox"><input type="text" readonly value="' + esc(url) + '" id="linkInput"><button class="btn" type="button" id="copyBtn">' + esc(t('copy')) + '</button></div></div>' +
+      (v.history && v.history.length ? '<div class="card"><h2>' + esc(t('history')) + '</h2><ul class="timeline">' + v.history.slice().reverse().map(function (h) {
+        return '<li><div><b>' + esc(h.action) + '</b>' + (h.details ? ' — ' + esc(h.details) : '') + '</div><div class="t">' + esc(h.time) + (h.by ? ' · ' + esc(t('by')) + ' ' + esc(h.by) : '') + '</div></li>';
+      }).join('') + '</ul></div>' : '');
+
+    document.getElementById('copyBtn').addEventListener('click', function () { copyText(url); });
+    document.getElementById('linkInput').addEventListener('focus', function (e) { e.target.select(); });
+    var on = function (id, fn) { var el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+    on('aEdit', function () { showForm({ mode: 'edit', src: v, token: token }); });
+    on('aReorder', function () { showForm({ mode: 'reorder', src: v }); });
+    on('aCancel', function () { openPanel('cancel', v, token); });
+    on('aMsg', function () { openPanel('msg', v, token); });
+  }
+
+  function openPanel(kind, v, token) {
+    var el = document.getElementById('actPanel');
+    if (kind === 'cancel') {
+      el.innerHTML = '<div class="panel"><p style="margin-top:0">' + esc(v.perms.cancelIsRequest ? t('cancelAsk') : t('cancelDirect')) + '</p>' +
+        '<textarea id="pText" maxlength="500" placeholder="' + esc(t('reasonPh')) + '"></textarea><div id="pErr"></div>' +
+        '<div class="actions"><button class="btn danger" type="button" id="pGo">' + esc(t('confirmCancel')) + '</button><button class="btn" type="button" id="pClose">' + esc(t('close')) + '</button></div></div>';
+    } else {
+      el.innerHTML = '<div class="panel"><textarea id="pText" maxlength="1000" placeholder="' + esc(t('msgPh')) + '"></textarea><div id="pErr"></div>' +
+        '<div class="actions"><button class="btn primary" type="button" id="pGo">' + esc(t('send')) + '</button><button class="btn" type="button" id="pClose">' + esc(t('close')) + '</button></div></div>';
+    }
+    var txt = document.getElementById('pText');
+    txt.focus();
+    document.getElementById('pClose').addEventListener('click', function () { el.innerHTML = ''; });
+    document.getElementById('pGo').addEventListener('click', function () {
+      var btn = this, val = txt.value.trim();
+      if (val.length < (kind === 'cancel' ? 3 : 2)) { document.getElementById('pErr').innerHTML = '<div class="banner err">' + esc(kind === 'cancel' ? t('reasonPh') : t('msgPh')) + '</div>'; return; }
+      busy(btn, true);
+      var call = kind === 'cancel' ? api('cancelRequest', v.id, token, val) : api('sendMessage', v.id, token, val);
+      call.then(function (res) {
+        toast(kind === 'cancel' ? (res.status === 'Cancelled' ? t('cancelled') : t('cancelAsked')) : t('msgSent'));
+        showRequest(v.id, token);
+      }).catch(function (e) {
+        busy(btn, false);
+        document.getElementById('pErr').innerHTML = '<div class="banner err">' + esc(errMsg(e)) + '</div>';
+      });
+    });
+  }
+
+  /* ---------- approval ---------- */
+  function showApproval(id, at) {
+    S.view = 'approve';
+    paintChrome();
+    loading();
+    api('getApproval', id, at).then(function (v) {
+      S.redraw = function () { renderApproval(v, at); };
+      renderApproval(v, at);
+    }).catch(showError);
+  }
+
+  function renderApproval(v, at) {
+    paintChrome();
+    if (v.decided && !v.items) {
+      app.innerHTML = '<div class="card"><h1>' + esc(t('approvalTitle', { id: v.id })) + '</h1><div class="banner info">' + esc(t('decided')) + ' ' + stBadge(v.status) + '</div></div>';
+      return;
+    }
+    app.innerHTML = '<div class="card"><div class="req-head"><h1>' + esc(t('approvalTitle', { id: v.id })) +
+      (v.urgent ? '<span class="urgent">' + esc(t('urgent')) + '</span>' : '') + '</h1>' + stBadge(v.status) + '</div>' +
+      infoGrid(v) +
+      (v.decided ? '<div class="banner info">' + esc(t('decided')) + ' ' + esc(stLabel(v.status)) + '</div>' :
+        '<div class="panel"><textarea id="apNote" maxlength="500" placeholder="' + esc(t('approvalNotePh')) + '"></textarea><div id="apErr"></div>' +
+        '<div class="actions"><button class="btn primary" type="button" id="apOk">' + esc(t('approve')) + '</button>' +
+        '<button class="btn danger" type="button" id="apNo">' + esc(t('reject')) + '</button></div></div>') +
+      '</div><div class="card"><h2>' + esc(t('items')) + '</h2>' + itemsTable(v) + '</div>';
+    if (v.decided) return;
+    var decide = function (decision, btn) {
+      var note = document.getElementById('apNote').value.trim();
+      if (decision === 'reject' && note.length < 3) { document.getElementById('apErr').innerHTML = '<div class="banner err">' + esc(t('approvalNotePh')) + '</div>'; return; }
+      busy(btn, true);
+      api('decideApproval', v.id, at, decision, note).then(function () {
+        app.innerHTML = '<div class="card"><div class="banner ok" style="margin:0;font-size:16px"><b>' + esc(decision === 'approve' ? t('approvedOk') : t('rejectedOk')) + '</b></div></div>';
+        S.redraw = null;
+      }).catch(function (e) { busy(btn, false); document.getElementById('apErr').innerHTML = '<div class="banner err">' + esc(errMsg(e)) + '</div>'; });
+    };
+    document.getElementById('apOk').addEventListener('click', function () { decide('approve', this); });
+    document.getElementById('apNo').addEventListener('click', function () { decide('reject', this); });
+  }
+
+  /* ---------- find & recent ---------- */
+  function showFind() {
+    S.view = 'find';
+    S.redraw = showFind;
+    paintChrome();
+    var me = LS.get('me', {});
+    app.innerHTML = '<form class="card" id="findForm" style="max-width:520px"><h1>' + esc(t('findTitle')) + '</h1><p class="sub">' + esc(t('findSub')) + '</p>' +
+      '<div class="grid" style="grid-template-columns:1fr">' +
+      '<label class="f"><span class="req">' + esc(t('reqId')) + '</span><input type="text" id="qId" placeholder="PR2611-0001" maxlength="40"></label>' +
+      '<label class="f"><span class="req">Email</span><input type="email" id="qEmail" maxlength="150" value="' + esc(me.email || '') + '"></label></div>' +
+      '<div id="qErr"></div><div class="actions"><button class="btn primary" type="submit" id="qBtn">' + esc(t('find')) + '</button></div></form>';
+    document.getElementById('findForm').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var btn = document.getElementById('qBtn');
+      var id = document.getElementById('qId').value.trim(), email = document.getElementById('qEmail').value.trim();
+      if (!id || !email) return;
+      busy(btn, true);
+      api('findRequest', id, email).then(function (r) { showRequest(r.id, r.token); })
+        .catch(function (e) { busy(btn, false); document.getElementById('qErr').innerHTML = '<div class="banner err">' + esc(errMsg(e)) + '</div>'; });
+    });
+  }
+
+  function showRecent() {
+    S.view = 'recent';
+    S.redraw = showRecent;
+    paintChrome();
+    var list = LS.get('recent', []);
+    app.innerHTML = '<div class="card"><h1>' + esc(t('recentTitle')) + '</h1><p class="sub">' + esc(t('recentSub')) + '</p>' +
+      (list.length ? '<ul class="recent">' + list.map(function (r, i) {
+        return '<li><div><a href="#" data-open="' + i + '">' + esc(r.id) + '</a><div class="muted">' + esc(r.dept || '') + ' · ' + esc(fmtDate(r.date) || r.date || '') + '</div></div>' +
+          '<div class="num"><b>' + money(r.total) + ' đ</b></div></li>';
+      }).join('') + '</ul>' : '<p class="muted">' + esc(t('recentEmpty')) + '</p>') + '</div>';
+    Array.prototype.forEach.call(app.querySelectorAll('[data-open]'), function (a) {
+      a.addEventListener('click', function (ev) { ev.preventDefault(); var r = list[Number(a.dataset.open)]; showRequest(r.id, r.t); });
+    });
+  }
+
+  /* ---------- start ---------- */
+  paintChrome();
+  api('getBootData').then(function (b) {
+    S.boot = b;
+    indexCatalog();
+    paintChrome();
+    if (BOOT.view === 'approve' && BOOT.id && BOOT.approvalToken) showApproval(BOOT.id, BOOT.approvalToken);
+    else if (BOOT.id && BOOT.token) showRequest(BOOT.id, BOOT.token);
+    else showForm({ mode: 'new' });
+  }).catch(showError);
+})();
+</script>

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <?!= include('Css'); ?>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" id="brandLogo" aria-hidden="true"></span>
+      <div>
+        <div class="brand-title" id="brandTitle"></div>
+        <div class="brand-sub" id="brandSub"></div>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <button type="button" data-nav="new" id="navNew">Tạo yêu cầu</button>
+      <button type="button" data-nav="find" id="navFind">Tra cứu</button>
+      <button type="button" data-nav="recent" id="navRecent">Của tôi</button>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="vi">VI</button>
+        <button type="button" data-lang="en">EN</button>
+      </div>
+    </nav>
+  </header>
+  <main id="app" class="container"><div class="loading"><span class="spinner"></span></div></main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script>var BOOT = <?!= boot ?>;</script>
+  <?!= include('App'); ?>
+</body>
+</html>

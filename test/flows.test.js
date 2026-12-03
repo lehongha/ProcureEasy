@@ -1,0 +1,276 @@
+/**
+ * End-to-end flow tests against the built dist/Code.gs using the in-memory GAS mock.
+ * Run: node build.js && node --test test/
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createEnv, Button } = require('./gas-mock');
+
+function freshEnv(opts) {
+  const env = createEnv(opts);
+  env.menu('setup');
+  // fill in settings + a head email like Procurement would
+  const s = env.ss.getSheetByName('Settings');
+  const rows = s.getDataRange().getValues();
+  rows.forEach((r, i) => {
+    if (r[0] === 'PROCUREMENT_EMAILS') s.getRange(i + 1, 2).setValue('procurement@example.com');
+    if (r[0] === 'COMPANY_NAME') s.getRange(i + 1, 2).setValue('ACME');
+  });
+  const d = env.ss.getSheetByName('Departments');
+  d.getRange(2, 3).setValue('head.hanoi@example.com'); // Hanoi Office
+  env.outbox.length = 0;
+  return env;
+}
+
+function tomorrowISO() { const d = new Date(Date.now() + 86400000); return d.toISOString().slice(0, 10); }
+
+function payload(over = {}) {
+  return Object.assign({
+    department: 'Hanoi Office', requesterName: 'Nguyen Van A', requesterEmail: 'a@example.com',
+    neededBy: tomorrowISO(), urgent: false, note: 'Văn phòng tầng 3',
+    items: [{ code: 'VPP-001', qty: 40 }, { code: 'PAN-002', qty: 2 }]
+  }, over);
+}
+
+const reqRow = (env, id) => env.sheetObjects('Requests').find(r => r['Request ID'] === id);
+
+test('setup creates sheets, seeds data, installs triggers', () => {
+  const env = freshEnv();
+  for (const n of ['Requests', 'Items', 'Catalog', 'Departments', 'Settings', 'History', 'Mail Queue']) assert.ok(env.ss.getSheetByName(n), n);
+  assert.equal(env.sheetObjects('Catalog').length, 41);
+  assert.equal(env.sheetObjects('Departments').filter(d => d['Department']).length, 13);
+  assert.deepEqual(env.triggers.map(t => t.fn).sort(), ['dailyDigest', 'flushMailQueue', 'onRequestsEdit']);
+  const boot = env.call('getBootData');
+  assert.equal(boot.threshold, 100000000);
+  assert.equal(boot.catalog.length, 41);
+  assert.equal(boot.company, 'ACME');
+});
+
+test('small request: New, server prices, confirmation email with link', () => {
+  const env = freshEnv();
+  const res = env.call('submitRequest', payload({ items: [{ code: 'VPP-001', qty: 40, price: 1 }] })); // client price ignored
+  assert.match(res.id, /^PR\d{4}-0001$/);
+  assert.equal(res.status, 'New');
+  const r = reqRow(env, res.id);
+  assert.equal(r['Subtotal'], 2480000);
+  assert.equal(r['Total With VAT'], 2678400); // matches the 1-Nov sheet
+  assert.equal(env.outbox.length, 1);
+  assert.equal(env.outbox[0].to, 'a@example.com');
+  assert.ok(env.outbox[0].htmlBody.includes(res.token));
+  const v = env.call('getRequest', res.id, res.token);
+  assert.equal(v.items.length, 1);
+  assert.equal(v.perms.canEdit, true);
+  assert.equal(v.perms.cancelIsRequest, false);
+});
+
+test('wrong token is rejected', () => {
+  const env = freshEnv();
+  const res = env.call('submitRequest', payload());
+  assert.throws(() => env.call('getRequest', res.id, 'nope'), /not found|invalid/i);
+});
+
+test('above 100M needs approval; approve -> New; old approval link dies after edit', () => {
+  const env = freshEnv();
+  const big = payload({ items: [{ name: 'Máy photocopy', unit: 'chiếc', price: 95000000, qty: 1 }, { code: 'VPP-001', qty: 100 }] });
+  const res = env.call('submitRequest', big);
+  assert.equal(res.status, 'Pending Approval');
+  const approverMail = env.outbox.find(m => m.to === 'head.hanoi@example.com');
+  assert.ok(approverMail, 'approver emailed');
+  const at1 = reqRow(env, res.id)['Approval Token'];
+
+  // requester edits while pending -> new approval token
+  env.call('updateRequest', res.id, res.token, Object.assign({}, big, { note: 'changed' }));
+  const at2 = reqRow(env, res.id)['Approval Token'];
+  assert.notEqual(at1, at2);
+  assert.throws(() => env.call('decideApproval', res.id, at1, 'approve', ''), /no longer/i);
+
+  const out = env.call('decideApproval', res.id, at2, 'approve', 'ok');
+  assert.equal(out.status, 'New');
+  assert.equal(reqRow(env, res.id)['Approval'], 'Approved');
+  assert.equal(reqRow(env, res.id)['Approved By'], 'head.hanoi@example.com');
+  const v = env.call('getApproval', res.id, at2);
+  assert.equal(v.decided, true);
+});
+
+test('reject requires a reason', () => {
+  const env = freshEnv();
+  const res = env.call('submitRequest', payload({ items: [{ name: 'Server', unit: 'bộ', price: 150000000, qty: 1 }] }));
+  const at = reqRow(env, res.id)['Approval Token'];
+  assert.throws(() => env.call('decideApproval', res.id, at, 'reject', ''), /reason/i);
+  assert.equal(env.call('decideApproval', res.id, at, 'reject', 'Over budget').status, 'Rejected');
+});
+
+test('edit replaces items; cancel directly while New', () => {
+  const env = freshEnv();
+  const res = env.call('submitRequest', payload());
+  env.call('updateRequest', res.id, res.token, payload({ items: [{ code: 'IT-003', qty: 3, note: 'màu đen' }] }));
+  const items = env.sheetObjects('Items').filter(i => i['Request ID'] === res.id);
+  assert.equal(items.length, 1);
+  assert.equal(items[0]['Item Name'], 'Chuột không dây Logitech M185');
+  assert.equal(items[0]['Line Note'], 'màu đen');
+  const c = env.call('cancelRequest', res.id, res.token, 'Đặt nhầm');
+  assert.equal(c.status, 'Cancelled');
+  assert.throws(() => env.call('updateRequest', res.id, res.token, payload()), /no longer be edited/i);
+});
+
+test('consolidation groups by department, locks requests, then cancel becomes a request', () => {
+  const env = freshEnv();
+  const a = env.call('submitRequest', payload());
+  const b = env.call('submitRequest', payload({ department: 'GOC', requesterEmail: 'b@example.com', items: [{ code: 'VPP-001', qty: 10 }, { code: 'PAN-004', qty: 1 }] }));
+  const c = env.call('submitRequest', payload({ items: [{ code: 'VPP-001', qty: 5 }] })); // same dept + item as a -> merged line
+  const pending = env.call('submitRequest', payload({ items: [{ name: 'Xe nâng', unit: 'chiếc', price: 200000000, qty: 1 }] }));
+
+  env.menu('createConsolidatedSheet', [''], [Button.YES]);
+  const po = env.ss.getSheets().find(s => /^PO /.test(s.getName()));
+  assert.ok(po, 'PO sheet created');
+  const vals = po.getDataRange().getValues();
+  const hanoiPaper = vals.find(r => r[1] === 'Giấy BLC A4 ĐL70' && r[8] === 'Hanoi Office');
+  assert.equal(hanoiPaper[3], 45); // 40 + 5 merged
+  assert.ok(String(hanoiPaper[9]).includes(a.id) && String(hanoiPaper[9]).includes(c.id));
+  assert.ok(vals.some(r => r[1] === 'Cộng / Subtotal' && r[8] === 'GOC'));
+  const summaryPaper = vals.find(r => r[1] === 'Giấy BLC A4 ĐL70' && r[8] === 'Mai Đen');
+  assert.equal(summaryPaper[3], 55); // 45 + 10 across departments
+
+  assert.equal(reqRow(env, a.id)['Status'], 'Processing');
+  assert.equal(reqRow(env, b.id)['Consolidated In'], po.getName());
+  assert.equal(reqRow(env, pending.id)['Status'], 'Pending Approval', 'pending approval is not consolidated');
+
+  assert.throws(() => env.call('updateRequest', a.id, a.token, payload()), /no longer be edited/i);
+  const cr = env.call('cancelRequest', a.id, a.token, 'Không cần nữa');
+  assert.equal(cr.status, 'Cancel Requested');
+  assert.ok(env.outbox.some(m => m.to === 'procurement@example.com' && /Cancellation/.test(m.subject)));
+
+  // mark batch ordered -> only Processing ones, grouped email per requester
+  env.outbox.length = 0;
+  env.menu('markBatchOrdered', [po.getName()], [Button.YES]);
+  assert.equal(reqRow(env, b.id)['Status'], 'Ordered');
+  assert.equal(reqRow(env, c.id)['Status'], 'Ordered');
+  assert.equal(reqRow(env, a.id)['Status'], 'Cancel Requested');
+  const toA = env.outbox.filter(m => m.to === 'a@example.com');
+  assert.equal(toA.length, 1, 'one email per requester');
+});
+
+test('preview consolidation does not change statuses', () => {
+  const env = freshEnv();
+  const a = env.call('submitRequest', payload());
+  env.menu('createConsolidatedSheet', [''], [Button.NO]);
+  assert.ok(env.ss.getSheets().some(s => /^Preview /.test(s.getName())));
+  assert.equal(reqRow(env, a.id)['Status'], 'New');
+});
+
+test('reorder links to the source request', () => {
+  const env = freshEnv();
+  const a = env.call('submitRequest', payload());
+  const b = env.call('submitRequest', payload({ reorderOf: a.id }));
+  assert.equal(reqRow(env, b.id)['Reorder Of'], a.id);
+  assert.notEqual(a.id, b.id);
+});
+
+test('find by id + email', () => {
+  const env = freshEnv();
+  const a = env.call('submitRequest', payload());
+  assert.equal(env.call('findRequest', a.id.toLowerCase(), 'A@example.com').token, a.token);
+  assert.throws(() => env.call('findRequest', a.id, 'x@example.com'), /No request/);
+});
+
+test('procurement status edit triggers requester email', () => {
+  const env = freshEnv();
+  const a = env.call('submitRequest', payload());
+  env.outbox.length = 0;
+  const sh = env.ss.getSheetByName('Requests');
+  const row = sh.getDataRange().getValues().findIndex(r => r[0] === a.id) + 1;
+  const statusCol = 14;
+  sh.getRange(row, statusCol).setValue('Delivered');
+  env.call('onRequestsEdit', { range: sh.getRange(row, statusCol), value: 'Delivered', oldValue: 'New' });
+  assert.equal(env.outbox.length, 1);
+  assert.match(env.outbox[0].subject, /Delivered/);
+  assert.equal(env.call('getRequest', a.id, a.token).perms.canMessage, false);
+});
+
+test('input is validated and formula injection is neutralised', () => {
+  const env = freshEnv();
+  assert.throws(() => env.call('submitRequest', payload({ department: 'Nope' })), /department/i);
+  assert.throws(() => env.call('submitRequest', payload({ requesterEmail: 'bad' })), /email/i);
+  assert.throws(() => env.call('submitRequest', payload({ items: [] })), /item/i);
+  assert.throws(() => env.call('submitRequest', payload({ items: [{ code: 'VPP-001', qty: 0 }] })), /quantity/i);
+  assert.throws(() => env.call('submitRequest', payload({ items: [{ name: 'X', qty: 1, price: 5 }] })), /unit/i);
+  const sh = env.ss.getSheetByName('Requests');
+  const orig = sh.set.bind(sh);
+  const written = [];
+  sh.set = (r, c, v) => { written.push(v); orig(r, c, v); };
+  env.call('submitRequest', payload({ note: '=IMPORTXML("http://evil")' }));
+  assert.ok(written.includes('\'=IMPORTXML("http://evil")'), 'note written with leading apostrophe');
+});
+
+test('admin functions cannot be called from the web app', () => {
+  const env = freshEnv();
+  for (const fn of ['setup', 'createConsolidatedSheet', 'markBatchOrdered', 'archiveClosedRequests', 'dailyDigest', 'flushMailQueue']) {
+    assert.throws(() => env.call(fn, { triggerUid: 'fake' }), /Not allowed|menu/i, fn);
+  }
+});
+
+test('emails queue when quota is low and flush later', () => {
+  const env = freshEnv({ quota: 100 });
+  env.state.quota = 10; // below EMAIL_RESERVE (15) for normal mail, but high-priority still sends
+  const a = env.call('submitRequest', payload());
+  assert.equal(env.outbox.length, 1, 'confirmation is high priority');
+  const sh = env.ss.getSheetByName('Requests');
+  const row = sh.getDataRange().getValues().findIndex(r => r[0] === a.id) + 1;
+  sh.getRange(row, 14).setValue('Ordered');
+  env.call('onRequestsEdit', { range: sh.getRange(row, 14), value: 'Ordered', oldValue: 'New' });
+  assert.equal(env.outbox.length, 1, 'status mail queued, not sent');
+  assert.equal(env.sheetObjects('Mail Queue').length, 1);
+  env.state.quota = 100;
+  env.menu('flushMailQueue');
+  assert.equal(env.outbox.length, 2);
+  assert.equal(env.sheetObjects('Mail Queue')[0]['Status'], 'Sent');
+});
+
+test('archive moves old closed requests and keeps them viewable', () => {
+  const env = freshEnv();
+  const a = env.call('submitRequest', payload());
+  const b = env.call('submitRequest', payload());
+  env.call('cancelRequest', a.id, a.token, 'nhầm');
+  env.menu('archiveClosedRequests', ['0']);
+  assert.equal(env.sheetObjects('Requests').length, 1);
+  assert.equal(env.sheetObjects('Archive_Requests').length, 1);
+  assert.equal(env.sheetObjects('Items').filter(i => i['Request ID'] === a.id).length, 0);
+  const v = env.call('getRequest', a.id, a.token);
+  assert.equal(v.archived, true);
+  assert.equal(v.items.length, 2);
+  assert.equal(v.perms.canEdit, false);
+  assert.ok(env.call('getRequest', b.id, b.token));
+});
+
+test('branding: SYSTEM_NAME and LOGO from Settings drive the page, menu and emails', () => {
+  const env = freshEnv();
+  // defaults
+  let b = env.call('getBootData').brand;
+  assert.equal(b.name, 'ProcureEasy');
+  assert.deepEqual(JSON.parse(JSON.stringify(b.logo)), { type: 'text', text: '🛒' });
+  assert.equal(env.call('menuTitle_'), '🛒 ProcureEasy');
+
+  const set = (k, v) => {
+    const s = env.ss.getSheetByName('Settings');
+    s.getDataRange().getValues().forEach((r, i) => { if (r[0] === k) s.getRange(i + 1, 2).setValue(v); });
+  };
+  set('SYSTEM_NAME', 'ACME Buy');
+  set('LOGO', 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?usp=sharing');
+  b = env.call('getBootData').brand;
+  assert.equal(b.name, 'ACME Buy');
+  assert.equal(b.logo.type, 'img');
+  assert.equal(b.logo.src, 'https://lh3.googleusercontent.com/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345');
+  assert.equal(env.call('menuTitle_'), 'ACME Buy'); // image logos can't go in a menu label
+
+  env.call('submitRequest', payload());
+  const m = env.outbox.at(-1);
+  assert.match(m.htmlBody, /ACME Buy/);
+  assert.match(m.htmlBody, /lh3\.googleusercontent\.com\/d\/1AbC/);
+  assert.equal(m.name, 'ACME Buy'); // SENDER_NAME blank -> system name
+
+  // unsafe values fall back
+  assert.equal(env.call('parseLogo_', 'javascript:alert(1)').text, '🛒');
+  assert.equal(env.call('parseLogo_', 'http://insecure.example/logo.png').text, '🛒');
+  assert.equal(env.call('parseLogo_', 'https://x.example/a.png" onerror="x').type, 'text');
+  assert.equal(env.call('parseLogo_', '📦').text, '📦');
+});
