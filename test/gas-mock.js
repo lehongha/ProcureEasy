@@ -22,6 +22,7 @@ function noopChain(target) {
 class MockSheet {
   constructor(ss, name) { this.ss = ss; this.name = name; this.data = []; this.maxRows = 1000; }
   getName() { return this.name; }
+  getLastColumn() { return Math.max(0, ...this.data.map(r => { for (let c = (r || []).length - 1; c >= 0; c--) if (r[c] !== '' && r[c] != null) return c + 1; return 0; })); }
   getLastRow() {
     for (let r = this.data.length - 1; r >= 0; r--) if ((this.data[r] || []).some(v => v !== '' && v != null)) return r + 1;
     return 0;
@@ -163,6 +164,18 @@ function createEnv(opts = {}) {
       BorderStyle: { SOLID: 'SOLID' }
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
+    DriveApp: {
+      Access: { ANYONE: 'ANYONE', ANYONE_WITH_LINK: 'ANYONE_WITH_LINK', PRIVATE: 'PRIVATE', DOMAIN: 'DOMAIN' },
+      getFolderById: id => {
+        const f = (opts.driveFolders || {})[id];
+        if (!f) throw new Error('No item with the given ID could be found');
+        const mk = fo => ({
+          getFiles: () => { let i = 0; return { hasNext: () => i < fo.files.length, next: () => { const x = fo.files[i++]; return { getName: () => x.name, getId: () => x.id, getSharingAccess: () => x.access || 'ANYONE_WITH_LINK' }; } }; },
+          getFolders: () => { let i = 0; const subs = fo.folders || []; return { hasNext: () => i < subs.length, next: () => mk(subs[i++]) }; }
+        });
+        return mk(f);
+      }
+    },
     Session: { getEffectiveUser: () => ({ getEmail: () => (opts.effectiveEmail === undefined ? 'procurement@example.com' : opts.effectiveEmail) }), getActiveUser: () => ({ getEmail: () => (opts.userEmail === undefined ? 'procurement@example.com' : opts.userEmail) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock: () => { }, releaseLock: () => { } }) },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },

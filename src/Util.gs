@@ -142,13 +142,15 @@ function activeCatalog_() {
   if (!sh || sh.getLastRow() < 2) return [];
   var dv = defaultVat_();
   var seen = {};
-  return sh.getRange(2, 1, sh.getLastRow() - 1, 8).getValues()
+  var w = Math.max(8, Math.min(10, sh.getLastColumn()));
+  return sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues()
     .filter(function (r) { return str_(r[0]) && str_(r[1]) && isActive_(r[7]); })
     .filter(function (r) { var c = str_(r[0]); if (seen[c]) return false; seen[c] = true; return true; })
     .map(function (r) {
       return {
         code: str_(r[0]), name: str_(r[1]), unit: str_(r[2]), price: money_(r[3]),
-        vat: vat_(r[4], dv), category: str_(r[5]), supplier: str_(r[6])
+        vat: vat_(r[4], dv), category: str_(r[5]), supplier: str_(r[6]),
+        image: validImageUrl_(r[8]), specs: str_(r[9], 300)
       };
     });
 }

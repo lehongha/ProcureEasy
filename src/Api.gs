@@ -36,7 +36,7 @@ function getBootData() {
     defaultVat: defaultVat_(),
     departments: activeDepartments_().map(function (d) { return d.name; }),
     catalog: activeCatalog_().map(function (c) {
-      return { code: c.code, name: c.name, unit: c.unit, price: c.price, vat: c.vat, category: c.category };
+      return { code: c.code, name: c.name, unit: c.unit, price: c.price, vat: c.vat, category: c.category, image: c.image, specs: c.specs };
     })
   };
 }

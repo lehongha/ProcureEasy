@@ -88,5 +88,6 @@ var DEFAULT_SETTINGS = [
   ['NOTIFY_STATUSES', 'Ordered,Delivered,Rejected,Cancelled', 'Trạng thái sẽ gửi email cho người yêu cầu / Statuses that email the requester'],
   ['DIGEST_HOUR', 8, 'Giờ gửi báo cáo hằng ngày (0-23) — chạy lại Setup sau khi đổi / Daily digest hour — re-run Setup after changing'],
   ['EMAIL_RESERVE', 15, 'Số email/ngày giữ lại cho email quan trọng / Daily emails kept in reserve for important mail'],
+  ['IMAGE_FOLDER_ID', '', 'Link hoặc ID thư mục Google Drive chứa ảnh danh mục (chia sẻ "Bất kỳ ai có link") / Link or ID of the Drive folder with catalog images (shared "Anyone with the link")'],
   ['SENDER_NAME', '', 'Tên người gửi email, để trống = SYSTEM_NAME / Email sender name, blank = SYSTEM_NAME']
 ];

@@ -533,3 +533,83 @@ test('planner: invalid VAT is reported; ambiguous or zero prices are handled', (
   assert.equal(z.creates[0][3], '');
   assert.equal(z.creates[0][7], false);
 });
+
+/* ---------------- catalog images ---------------- */
+const IMG_ID = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4';
+const imgUrl = id => 'https://lh3.googleusercontent.com/d/' + id + '=w400';
+function imgEnv(extra = {}) {
+  const env = freshEnv(Object.assign({ driveFolders: { FOLDER123456789012345: { files: [
+    { name: 'p007_1.jpg', id: IMG_ID }, { name: 'P008_1.JPG', id: 'ZZZZZZZZZZZZZZZZZZZZZZ1' }, { name: 'p009_1.jpg', id: 'ZZZZZZZZZZZZZZZZZZZZZZ2', access: 'PRIVATE' }],
+    folders: [{ files: [{ name: 'p010_1.jpg', id: 'ZZZZZZZZZZZZZZZZZZZZZZ3' }] }] } } }, extra));
+  setStaging(env, [
+    ['I-1', 'One', 'pcs', 100, '', '', '', 'Yes', 'p007_1.jpg', 'spec one'],
+    ['I-2', 'Two', 'pcs', 100, '', '', '', 'Yes', 'p008_1.jpg', ''],
+    ['I-3', 'Three', 'pcs', 100, '', '', '', 'Yes', 'p009_1.jpg', ''],
+    ['I-4', 'Four', 'pcs', 100, '', '', '', 'Yes', 'p010_1.jpg', ''],
+    ['I-5', 'Five', 'pcs', 100, '', '', '', 'Yes', 'nofile.jpg', ''],
+    ['I-6', 'Six', 'pcs', 100, '', '', '', 'Yes', '', '']]);
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  const s = env.ss.getSheetByName('Settings');
+  s.getDataRange().getValues().forEach((r, i) => { if (r[0] === 'IMAGE_FOLDER_ID') s.getRange(i + 1, 2).setValue('https://drive.google.com/drive/folders/FOLDER123456789012345?usp=sharing'); });
+  return env;
+}
+
+test('images: outsider refused; blank folder setting explained', () => {
+  const env = freshEnv({ userEmail: 'outsider@example.com' });
+  env.menu('importImages');
+  assert.match(alertsText(env), /Procurement/);
+  const env2 = freshEnv();
+  env2.menu('importImages');
+  assert.match(alertsText(env2), /IMAGE_FOLDER_ID/);
+  assert.ok(env2.sheetObjects('Settings').some(r => r['Key'] === 'IMAGE_FOLDER_ID'));
+});
+
+test('images: links matched files (case-insensitive, subfolders), reports missing, idempotent', () => {
+  const env = imgEnv();
+  env.menu('importImages', [], [Button.OK]);
+  assert.equal(cat(env, 'I-1')['Image'], imgUrl(IMG_ID));
+  assert.equal(cat(env, 'I-2')['Image'], imgUrl('ZZZZZZZZZZZZZZZZZZZZZZ1'));
+  assert.equal(cat(env, 'I-3')['Image'], imgUrl('ZZZZZZZZZZZZZZZZZZZZZZ2'));
+  assert.equal(cat(env, 'I-4')['Image'], imgUrl('ZZZZZZZZZZZZZZZZZZZZZZ3'));
+  assert.equal(cat(env, 'I-5')['Image'], 'nofile.jpg');
+  assert.equal(cat(env, 'I-6')['Image'], '');
+  assert.match(alertsText(env), /nofile\.jpg/);
+  assert.equal(histCount(env, 'Images linked'), 1);
+  env.menu('importImages', [], [Button.OK]);
+  assert.equal(histCount(env, 'Images linked'), 1); // nothing new to link -> no new log row
+});
+
+test('images: cancel writes nothing; unknown folder gives a friendly alert', () => {
+  const env = imgEnv();
+  env.menu('importImages', [], [Button.CANCEL]);
+  assert.equal(cat(env, 'I-1')['Image'], 'p007_1.jpg');
+  const s = env.ss.getSheetByName('Settings');
+  s.getDataRange().getValues().forEach((r, i) => { if (r[0] === 'IMAGE_FOLDER_ID') s.getRange(i + 1, 2).setValue('NOSUCHFOLDER1234567890'); });
+  env.menu('importImages');
+  assert.match(alertsText(env), /IMAGE_FOLDER_ID/);
+});
+
+test('boot data: image and specs only for valid lh3 links', () => {
+  const env = imgEnv();
+  env.menu('importImages', [], [Button.OK]);
+  env.ss.getSheetByName('Catalog').getRange(env.sheetObjects('Catalog').findIndex(r => r['Code'] === 'I-4') + 2, 9).setValue('javascript:alert(1)');
+  const boot = env.call('getBootData');
+  const b = c => boot.catalog.find(x => x.code === c);
+  assert.equal(b('I-1').image, imgUrl(IMG_ID));
+  assert.equal(b('I-1').specs, 'spec one');
+  assert.equal(b('I-4').image, '');
+  assert.equal(b('I-5').image, '');
+  assert.equal(b('VPP-001').image, '');
+});
+
+test('boot data works with an old 8-column Catalog sheet', () => {
+  const env = freshEnv();
+  const sh = env.ss.getSheetByName('Catalog');
+  sh.data.forEach(r => { r.length = 8; });
+  assert.equal(env.call('getBootData').catalog.length, 41);
+});
+
+test('manifest requests drive.readonly', () => {
+  const m = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'appsscript.json'), 'utf8'));
+  assert.ok(m.oauthScopes.includes('https://www.googleapis.com/auth/drive.readonly'));
+});
