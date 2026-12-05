@@ -33,6 +33,8 @@ Theo chú thích cuối danh mục, giá "có thể thay đổi", nên cần nh�
 2. Xóa dòng cũ, dán bảng giá mới dưới dòng tiêu đề. Giá để trống hoặc `CALL` sẽ giữ giá hiện có (mặt hàng mới bắt đầu ở trạng thái không hoạt động).
 3. Chạy **Import catalog**. Bản xem trước hiện số dòng mới / thay đổi / không đổi / không hợp lệ, mã trùng, số mặt hàng trong danh mục nhưng không có trong file, và các giá đổi trên 30 % (kiểm tra lỗi gõ). **OK** để áp dụng, **Cancel** để hủy.
 4. Nếu có mặt hàng đang hoạt động không có trong file, hệ thống hỏi có đặt `Active = No` không. Chọn **No** nếu bảng giá chỉ là một phần (ví dụ một nhóm hàng).
+   Giá phải là số nguyên VND (`62000`, hoặc dạng chữ `62.000`). Dạng như `62.5` hay `1,5`, số âm hoặc VAT sai sẽ bị đánh dấu không hợp lệ. Giá `0` được coi là để trống. Hãy định dạng sheet `Catalog Import` là *Văn bản thuần túy* trước khi dán để Google Sheets không diễn giải lại `62.000` theo ngôn ngữ/khu vực.
+   Lần chạy đầu sẽ yêu cầu cấp quyền mới "xem địa chỉ email của bạn"; chức năng nhập dùng quyền này để kiểm tra bạn thuộc phòng Mua hàng.
 5. Khớp theo Code; không bao giờ xóa. Mỗi lần nhập và mỗi thay đổi giá được ghi vào sheet `History` (Request ID `CATALOG`). Nhập lại cùng bảng giá sẽ không thay đổi gì.
 
 ## Đề xuất chỉnh hệ thống (chưa làm)

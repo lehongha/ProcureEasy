@@ -33,6 +33,8 @@ Prices "may change" per the catalogue footer, so plan to re-import when the supp
 2. Clear old rows, paste the new list under the header. A price of blank or `CALL` keeps the existing price (new items start inactive).
 3. Run **Import catalog**. The preview shows new / changed / unchanged / invalid rows, duplicate codes, how many catalog items are missing from the file, and price changes above 30 % (check these for typos). **OK** applies, **Cancel** aborts.
 4. If active items are missing from the file, you are asked whether to set them `Active = No`. Answer **No** for a partial list (e.g. one category only).
+   Prices must be whole VND numbers (`62000`, or text `62.000`). Text such as `62.5` or `1,5`, a negative number, or a bad VAT marks the row invalid. A price of `0` counts as blank. Format the `Catalog Import` sheet as *Plain text* before pasting so Google Sheets does not reinterpret `62.000` using your locale.
+   The first run asks you to authorise the new "see your email address" permission; the import uses it to check you are Procurement.
 5. Matching is by Code; nothing is ever deleted. Each import and each price change is logged in the `History` sheet (Request ID `CATALOG`). Running the same list again changes nothing.
 
 ## Suggested system changes (not built yet)

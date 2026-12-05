@@ -453,3 +453,83 @@ test('import: text starting with = is written with a leading apostrophe', () => 
   assert.ok(written.includes("'=HYPERLINK(\"x\")"));
   assert.equal(cat(env, 'NEW-2')['Item Name'], '=HYPERLINK("x")'); // stored as text
 });
+
+/* review fixes */
+test('access: falls back to the effective user when the active user email is empty', () => {
+  const env = freshEnv({ userEmail: '', effectiveEmail: 'procurement@example.com' });
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.equal(env.sheetObjects('Catalog').length, 42);
+  const env2 = freshEnv({ userEmail: '', effectiveEmail: '' });
+  env2.menu('importCatalog');
+  assert.match(alertsText(env2), /Procurement/);
+});
+
+test('manifest requests the userinfo.email scope', () => {
+  const m = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'appsscript.json'), 'utf8'));
+  assert.ok(m.oauthScopes.includes('https://www.googleapis.com/auth/userinfo.email'));
+});
+
+test('import: untouched catalog cells are never rewritten', () => {
+  const env = freshEnv();
+  env.ss.getSheetByName('Catalog').getRange(3, 10).setValue('10-12'); // row of an item that will not change
+  const sh = env.ss.getSheetByName('Catalog');
+  const orig = sh.set.bind(sh);
+  const written = [];
+  sh.set = (r, c, v) => { written.push([r, c]); orig(r, c, v); };
+  const p = cat(env, 'VPP-001');
+  setStaging(env, [['VPP-001', p['Item Name'], p['Unit'], p['Unit Price'] + 100, '', '', '', '', '', '']]);
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.deepEqual(written, [[2, 4]]); // only VPP-001's price cell
+});
+
+test('import: a row with a bad price does not make its code "missing"', () => {
+  const env = freshEnv();
+  const p = cat(env, 'VPP-001');
+  setStaging(env, [['VPP-001', p['Item Name'], p['Unit'], 'abc', '', '', '', '', '', '']]);
+  env.menu('importCatalog', [], [Button.OK, Button.YES]);
+  assert.equal(cat(env, 'VPP-001')['Active'], true);
+});
+
+test('import: deactivation is logged per code', () => {
+  const env = freshEnv();
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.OK, Button.YES]);
+  assert.equal(histCount(env, 'Deactivated'), 39);
+});
+
+test('import: catalog edited while the preview is open -> aborted, nothing written', () => {
+  const env = freshEnv();
+  setStaging(env, stagingForHappyPath(env));
+  const edit = () => { env.ss.getSheetByName('Catalog').getRange(2, 4).setValue(123); return Button.OK; };
+  env.menu('importCatalog', [], [edit, Button.NO]);
+  assert.equal(env.sheetObjects('Catalog').length, 41);
+  assert.equal(histCount(env, 'Catalog import'), 0);
+  assert.match(alertsText(env), /changed|thay đổi/i);
+});
+
+test('import: grows the sheet when the grid is full', () => {
+  const env = freshEnv();
+  const sh = env.ss.getSheetByName('Catalog');
+  sh.maxRows = sh.data.length; // grid exactly full
+  let grown = 0;
+  const orig = sh.insertRowsAfter.bind(sh);
+  sh.insertRowsAfter = (a, n) => { grown += n; orig(a, n); };
+  setStaging(env, [['NEW-9', 'Item', 'pcs', 100, '', '', '', '', '', '']]);
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.ok(grown >= 1);
+});
+
+test('planner: invalid VAT is reported; ambiguous or zero prices are handled', () => {
+  const env = freshEnv();
+  const row = (price, vat) => [['Z9', 'Zed', 'pcs', price, vat, '', '', '', '', '']];
+  assert.equal(plan(env, row(100, 'abc'), CAT()).invalid.length, 1);
+  assert.equal(plan(env, row(100, -8), CAT()).invalid.length, 1);
+  assert.equal(plan(env, row('62.5', ''), CAT()).invalid.length, 1);
+  assert.equal(plan(env, row('1,5', ''), CAT()).invalid.length, 1);
+  assert.equal(plan(env, row(62.5, ''), CAT()).invalid.length, 1);
+  assert.equal(plan(env, row('1.234.567', ''), CAT()).creates[0][3], 1234567);
+  const z = plan(env, row(0, ''), CAT());
+  assert.equal(z.creates[0][3], '');
+  assert.equal(z.creates[0][7], false);
+});

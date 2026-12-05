@@ -14,10 +14,16 @@ function isProcurementUser_(email) {
   } catch (err) { return false; }
 }
 
-function assertProcurement_() {
+/** Email of the person running the menu. Falls back to the effective user (the clicker, in a container-bound script). */
+function currentUserEmail_() {
   var email = '';
-  try { email = Session.getActiveUser().getEmail(); } catch (err) { /* unknown user */ }
-  if (!isProcurementUser_(email)) {
+  try { email = Session.getActiveUser().getEmail(); } catch (err) { /* scope or account type */ }
+  if (!email) { try { email = Session.getEffectiveUser().getEmail(); } catch (err2) { /* unknown */ } }
+  return String(email || '');
+}
+
+function assertProcurement_() {
+  if (!isProcurementUser_(currentUserEmail_())) {
     fail_('Chỉ phòng Mua hàng được nhập danh mục', 'Only Procurement can import the catalog');
   }
 }
@@ -27,13 +33,27 @@ function assertProcurement_() {
 
 function isBlank_(v) { return v === '' || v == null; }
 
-/** Price cell -> {ok, price}: price null = blank or "CALL"; ok=false = unusable. */
+/** Price cell -> {ok, price}: price null = blank, 0 or "CALL"; ok=false = unusable (incl. ambiguous separators like "62.5"). */
 function parseImportPrice_(v) {
   if (isBlank_(v) || /^\s*(call|liên hệ|lien he)\s*$/i.test(String(v))) return { ok: true, price: null };
-  if (typeof v !== 'number' && /[^\d.,\s\-]/.test(String(v))) return { ok: false };
-  var n = money_(v);
-  if (n < 0 || !isFinite(n)) return { ok: false };
-  return { ok: true, price: n };
+  var n;
+  if (typeof v === 'number') {
+    if (!isFinite(v) || v < 0 || v !== Math.floor(v)) return { ok: false };
+    n = v;
+  } else {
+    var t = String(v).replace(/\s/g, '');
+    if (!/^\d+$/.test(t) && !/^\d{1,3}([.,]\d{3})+$/.test(t)) return { ok: false };
+    n = Number(t.replace(/[.,]/g, ''));
+  }
+  return { ok: true, price: n === 0 ? null : n };
+}
+
+/** VAT cell -> {ok, vat}: vat null = blank. 8, "8%", 0.08 are fine; text, negatives and > 100 are not. */
+function parseImportVat_(v) {
+  if (isBlank_(v)) return { ok: true, vat: null };
+  var n = typeof v === 'number' ? v : parseFloat(String(v).replace('%', '').replace(',', '.'));
+  if (!isFinite(n) || n < 0 || n > 100) return { ok: false };
+  return { ok: true, vat: vat_(v, 0) };
 }
 
 /** Normalised cell values, so "same data" compares equal whatever the cell type. */
@@ -50,15 +70,19 @@ function importCellKey_(i, v) {
  */
 function planCatalogImport_(stagingRows, catalogRows) {
   var plan = { creates: [], updates: [], unchanged: 0, invalid: [], duplicates: [], missing: [], bigChanges: [] };
+  var invalidCodes = {};
   var catIdx = {};
   catalogRows.forEach(function (r, i) { var c = str_(r[0]); if (c && !(c in catIdx)) catIdx[c] = i; });
 
   var staged = {}, order = [];
   stagingRows.forEach(function (r, i) {
     if (r.every(isBlank_)) return;
-    var code = str_(r[0]), name = str_(r[1]), pr = parseImportPrice_(r[3]);
+    var code = str_(r[0]), name = str_(r[1]), pr = parseImportPrice_(r[3]), vr = parseImportVat_(r[4]);
+    if (code) invalidCodes[code] = true; // a bad row is not an absent row; cleared below when the row is fine
     if (!code || !name) { plan.invalid.push({ line: i + 1, reason: 'Thiếu mã hoặc tên / Missing code or name' }); return; }
     if (!pr.ok) { plan.invalid.push({ line: i + 1, reason: 'Giá không hợp lệ / Invalid price' }); return; }
+    if (!vr.ok) { plan.invalid.push({ line: i + 1, reason: 'VAT không hợp lệ / Invalid VAT' }); return; }
+    delete invalidCodes[code];
     if (code in staged) plan.duplicates.push(code); else order.push(code);
     staged[code] = { row: r, price: pr.price };
   });
@@ -78,11 +102,11 @@ function planCatalogImport_(stagingRows, catalogRows) {
     if (s.price != null) nu[3] = s.price;
     if (!isBlank_(r[4])) nu[4] = vat_(r[4], 0);
     if (!isBlank_(r[7])) nu[7] = isActive_(r[7]);
-    var changed = false;
-    for (var i = 1; i < 10; i++) if (importCellKey_(i, old[i]) !== importCellKey_(i, nu[i])) changed = true;
-    if (!changed) { plan.unchanged++; return; }
+    var changedCols = [];
+    for (var i = 1; i < 10; i++) if (importCellKey_(i, old[i]) !== importCellKey_(i, nu[i])) changedCols.push(i);
+    if (!changedCols.length) { plan.unchanged++; return; }
     var from = money_(old[3]), to = money_(nu[3]);
-    plan.updates.push({ rowIndex: idx, row: nu, priceFrom: from, priceTo: to });
+    plan.updates.push({ rowIndex: idx, row: nu, changed: changedCols, priceFrom: from, priceTo: to });
     if (from > 0 && to !== from && Math.abs(to - from) / from > IMPORT_PRICE_ALERT_PCT) {
       plan.bigChanges.push({ code: code, name: str_(nu[1]), from: from, to: to, pct: (to - from) / from });
     }
@@ -90,7 +114,7 @@ function planCatalogImport_(stagingRows, catalogRows) {
 
   catalogRows.forEach(function (r, i) {
     var c = str_(r[0]);
-    if (c && !(c in staged) && catIdx[c] === i) plan.missing.push({ rowIndex: i, code: c });
+    if (c && !(c in staged) && !invalidCodes[c] && catIdx[c] === i) plan.missing.push({ rowIndex: i, code: c });
   });
   plan.bigChanges.sort(function (a, b) { return Math.abs(b.pct) - Math.abs(a.pct); });
   return plan;
@@ -110,12 +134,43 @@ function importCatalog() {
 function importPct_(p) { return (p > 0 ? '+' : '') + Math.round(p * 1000) / 10 + '%'; }
 function importMoney_(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
 
+/** Write single cells, grouped into one setValues per column run, so untouched cells are never rewritten. */
+function writeCatalogCells_(sh, cells) {
+  var byCol = {};
+  cells.forEach(function (c) { (byCol[c.col] = byCol[c.col] || []).push(c); });
+  Object.keys(byCol).forEach(function (col) {
+    var list = byCol[col].sort(function (a, b) { return a.row - b.row; });
+    var i = 0;
+    while (i < list.length) {
+      var j = i;
+      while (j + 1 < list.length && list[j + 1].row === list[j].row + 1) j++;
+      var vals = [];
+      for (var k = i; k <= j; k++) vals.push([typeof list[k].value === 'string' ? safe_(list[k].value) : list[k].value]);
+      sh.getRange(list[i].row, Number(col), vals.length, 1).setValues(vals);
+      i = j + 1;
+    }
+  });
+}
+
+function ensureRows_(sh, needLastRow) {
+  var max = sh.getMaxRows();
+  if (needLastRow > max) sh.insertRowsAfter(max, needLastRow - max);
+}
+
+function readImportInputs_() {
+  var st = sheet_(CATALOG_IMPORT_SHEET);
+  var staging = st.getLastRow() < 2 ? [] : st.getRange(2, 1, st.getLastRow() - 1, 10).getValues();
+  var shC = sheet_(SH.CATALOG);
+  var catRows = shC.getLastRow() < 2 ? [] : shC.getRange(2, 1, shC.getLastRow() - 1, 10).getValues();
+  var plan = planCatalogImport_(staging, catRows);
+  var activeMissing = plan.missing.filter(function (m) { return isActive_(catRows[m.rowIndex][7]); });
+  return { plan: plan, catRows: catRows, activeMissing: activeMissing };
+}
+
 function runCatalogImport_(ui) {
-  var ss = ss_();
-  var user = '';
-  try { user = Session.getActiveUser().getEmail(); } catch (e) { /* unknown */ }
+  var user = currentUserEmail_();
   ensureCatalogColumns_();
-  var st = ensureSheet_(ss, CATALOG_IMPORT_SHEET);
+  var st = ensureSheet_(ss_(), CATALOG_IMPORT_SHEET);
   if (st.getLastRow() < 2) {
     ui.alert('Nhập danh mục / Import catalog',
       'Sheet "' + CATALOG_IMPORT_SHEET + '" đang trống. Dán các dòng (Code, Name, Unit, Price, VAT %, Category, Supplier, Active, Image, Specs) ngay dưới dòng tiêu đề rồi chạy lại.\n' +
@@ -123,11 +178,9 @@ function runCatalogImport_(ui) {
       ui.ButtonSet.OK);
     return;
   }
-  var staging = st.getRange(2, 1, st.getLastRow() - 1, 10).getValues();
-  var shC = sheet_(SH.CATALOG);
-  var catRows = shC.getLastRow() < 2 ? [] : shC.getRange(2, 1, shC.getLastRow() - 1, 10).getValues();
-  var plan = planCatalogImport_(staging, catRows);
-  var activeMissing = plan.missing.filter(function (m) { return isActive_(catRows[m.rowIndex][7]); });
+  // Dialogs run without the lock (they can stay open for minutes); the lock is only taken to write.
+  var snap = readImportInputs_();
+  var plan = snap.plan, activeMissing = snap.activeMissing;
 
   var msg = 'Mới / New: ' + plan.creates.length + '\n' +
     'Thay đổi / Changed: ' + plan.updates.length + '\n' +
@@ -153,25 +206,48 @@ function runCatalogImport_(ui) {
       ui.ButtonSet.YES_NO) === ui.Button.YES;
   }
 
-  // one write for existing rows, one append for new rows
-  var out = catRows.map(function (r) { var c = r.slice(); while (c.length < 10) c.push(''); return c; });
-  var clean = function (row) { return row.map(function (v) { return typeof v === 'string' ? safe_(v) : v; }); };
-  plan.updates.forEach(function (u) { out[u.rowIndex] = clean(u.row); });
-  if (deactivate) activeMissing.forEach(function (m) { out[m.rowIndex][7] = false; });
-  if (out.length && (plan.updates.length || deactivate)) shC.getRange(2, 1, out.length, 10).setValues(out);
-  if (plan.creates.length) shC.getRange(shC.getLastRow() + 1, 1, plan.creates.length, 10).setValues(plan.creates.map(clean));
-
-  var now = new Date();
-  var hist = [[now, 'CATALOG', 'Catalog import', safe_(user),
-    'new ' + plan.creates.length + ', changed ' + plan.updates.length + ', unchanged ' + plan.unchanged +
-    ', invalid ' + plan.invalid.length + ', deactivated ' + (deactivate ? activeMissing.length : 0)]];
-  plan.updates.forEach(function (u) {
-    if (u.priceFrom !== u.priceTo) hist.push([now, 'CATALOG', 'Price change', safe_(user), safe_(str_(u.row[0]) + ': ' + u.priceFrom + ' → ' + u.priceTo)]);
+  var applied = withLock_(function () {
+    var cur = readImportInputs_();
+    if (JSON.stringify(cur.plan) !== JSON.stringify(plan)) return false; // sheets edited while the dialogs were open
+    applyCatalogImport_(cur, deactivate, user);
+    return true;
   });
-  var shH = sheet_(SH.HIST);
-  shH.getRange(shH.getLastRow() + 1, 1, hist.length, 5).setValues(hist);
-
+  if (!applied) {
+    ui.alert('Dữ liệu đã thay đổi / Data changed',
+      'Catalog hoặc Catalog Import đã thay đổi trong lúc xem trước; chưa ghi gì. Hãy chạy lại.\n' +
+      'Catalog or Catalog Import changed while the preview was open; nothing was written. Run the import again.', ui.ButtonSet.OK);
+    return;
+  }
   ui.alert('Xong / Done',
     'Mới / New: ' + plan.creates.length + '\nCập nhật / Updated: ' + plan.updates.length +
     '\nĐã ẩn / Deactivated: ' + (deactivate ? activeMissing.length : 0), ui.ButtonSet.OK);
+}
+
+function applyCatalogImport_(cur, deactivate, user) {
+  var plan = cur.plan, shC = sheet_(SH.CATALOG), shH = sheet_(SH.HIST);
+  var deact = deactivate ? cur.activeMissing : [];
+  var now = new Date();
+  var hist = [[now, 'CATALOG', 'Catalog import', safe_(user),
+    'new ' + plan.creates.length + ', changed ' + plan.updates.length + ', unchanged ' + plan.unchanged +
+    ', invalid ' + plan.invalid.length + ', deactivated ' + deact.length]];
+  plan.updates.forEach(function (u) {
+    if (u.priceFrom !== u.priceTo) hist.push([now, 'CATALOG', 'Price change', safe_(user), safe_(str_(u.row[0]) + ': ' + u.priceFrom + ' → ' + u.priceTo)]);
+  });
+  deact.forEach(function (m) { hist.push([now, 'CATALOG', 'Deactivated', safe_(user), safe_(m.code)]); });
+
+  // make room first, so a full grid cannot cause a half-applied import
+  ensureRows_(shC, shC.getLastRow() + plan.creates.length);
+  ensureRows_(shH, shH.getLastRow() + hist.length);
+
+  var cells = [];
+  plan.updates.forEach(function (u) {
+    u.changed.forEach(function (c) { cells.push({ row: u.rowIndex + 2, col: c + 1, value: u.row[c] }); });
+  });
+  deact.forEach(function (m) { cells.push({ row: m.rowIndex + 2, col: 8, value: false }); });
+  writeCatalogCells_(shC, cells);
+  if (plan.creates.length) {
+    var rows = plan.creates.map(function (r) { return r.map(function (v) { return typeof v === 'string' ? safe_(v) : v; }); });
+    shC.getRange(shC.getLastRow() + 1, 1, rows.length, 10).setValues(rows);
+  }
+  shH.getRange(shH.getLastRow() + 1, 1, hist.length, 5).setValues(hist);
 }

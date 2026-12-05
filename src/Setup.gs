@@ -136,6 +136,7 @@ function ensureCatalogColumns_() {
   var sh = ss_().getSheetByName(SH.CATALOG);
   if (!sh) return;
   var h = HEADERS[SH.CATALOG];
+  if (sh.getMaxColumns() < 10) sh.insertColumnsAfter(sh.getMaxColumns(), 10 - sh.getMaxColumns());
   var cur = sh.getRange(1, 9, 1, 2).getValues()[0];
   if (String(cur[0]) !== h[8] || String(cur[1]) !== h[9]) {
     sh.getRange(1, 9, 1, 2).setValues([[h[8], h[9]]]);

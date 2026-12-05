@@ -28,6 +28,8 @@ class MockSheet {
   }
   getMaxRows() { return Math.max(this.maxRows, this.data.length); }
   insertRowsAfter(_, n) { this.maxRows += n; }
+  getMaxColumns() { return 26; }
+  insertColumnsAfter() { }
   cell(r, c) { const row = this.data[r - 1]; return row && row[c - 1] !== undefined && row[c - 1] !== null ? row[c - 1] : ''; }
   set(r, c, v) {
     while (this.data.length < r) this.data.push([]);
@@ -142,7 +144,8 @@ function createEnv(opts = {}) {
     },
     alert(a, b) {
       state.uiLog.push(['alert', b === undefined || typeof b !== 'string' ? a : a + ' | ' + b]);
-      return state.ui.alerts.length ? state.ui.alerts.shift() : Button.OK;
+      const entry = state.ui.alerts.length ? state.ui.alerts.shift() : Button.OK;
+      return typeof entry === 'function' ? entry() : entry; // a function entry lets a test act while the dialog is open
     },
     createMenu() { return noopChain({}); },
     showModalDialog() { }
@@ -160,7 +163,7 @@ function createEnv(opts = {}) {
       BorderStyle: { SOLID: 'SOLID' }
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
-    Session: { getActiveUser: () => ({ getEmail: () => (opts.userEmail === undefined ? 'procurement@example.com' : opts.userEmail) }) },
+    Session: { getEffectiveUser: () => ({ getEmail: () => (opts.effectiveEmail === undefined ? 'procurement@example.com' : opts.effectiveEmail) }), getActiveUser: () => ({ getEmail: () => (opts.userEmail === undefined ? 'procurement@example.com' : opts.userEmail) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock: () => { }, releaseLock: () => { } }) },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
     Utilities: { formatDate, getUuid: () => crypto.randomUUID() },
