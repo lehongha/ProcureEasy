@@ -274,3 +274,20 @@ test('branding: SYSTEM_NAME and LOGO from Settings drive the page, menu and emai
   assert.equal(env.call('parseLogo_', 'https://x.example/a.png" onerror="x').type, 'text');
   assert.equal(env.call('parseLogo_', '📦').text, '📦');
 });
+
+/* ---------------- catalog import ---------------- */
+
+test('catalog has Image and Specs columns after setup', () => {
+  const env = freshEnv();
+  const h = env.ss.getSheetByName('Catalog').getRange(1, 1, 1, 10).getValues()[0];
+  assert.deepEqual(h.slice(8), ['Image', 'Specs']);
+  assert.equal(env.call('getBootData').catalog.length, 41);
+});
+
+test('ensureCatalogColumns_ adds headers to an old 8-column sheet', () => {
+  const env = freshEnv();
+  env.ss.getSheetByName('Catalog').getRange(1, 9, 1, 2).setValues([['', '']]);
+  env.call('ensureCatalogColumns_');
+  const h = env.ss.getSheetByName('Catalog').getRange(1, 9, 1, 2).getValues()[0];
+  assert.deepEqual(h, ['Image', 'Specs']);
+});
