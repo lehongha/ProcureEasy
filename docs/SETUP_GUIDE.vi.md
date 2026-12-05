@@ -39,6 +39,8 @@ Tạo một Gmail riêng cho phòng Mua hàng, ví dụ `muahang.tencongty@gmail
 | **Departments** | Thêm 2 bộ phận còn thiếu. Nhập **email trưởng bộ phận** cho mỗi bộ phận (dùng để phê duyệt yêu cầu > 100 triệu). Bỏ tích `Active` để ẩn bộ phận. |
 | **Catalog** | Dán danh mục đầy đủ. Mỗi mặt hàng cần **Code** (mã không trùng), **Item Name**, **Unit**, **Unit Price**. `VAT %` để trống = 8%. Bỏ tích `Active` để ngừng bán một mặt hàng. Có thể sửa giá bất cứ lúc nào; yêu cầu cũ giữ giá lúc gửi. |
 
+**Bảo vệ sheet Catalog (nên làm).** Ai có quyền chỉnh sửa Google Sheet đều sửa được `Catalog` (và mọi sheet khác). Để chỉ phòng Mua hàng sửa được danh mục: mở tab `Catalog` → nhấp chuột phải vào tab → **Bảo vệ trang tính** → **Đặt quyền** → **Hạn chế người có thể chỉnh sửa phạm vi này** → **Chỉ bạn** hoặc **Tùy chỉnh** và thêm email phòng Mua hàng. Menu **Import catalog** đã giới hạn cho `PROCUREMENT_EMAILS` và chủ sở hữu Sheet. Phòng Mua hàng vẫn có thể sửa nhanh trực tiếp trong `Catalog` (giá, tên, `Active`); dùng **Import catalog** cho cả bảng giá của nhà cung cấp vì có xem trước và ghi thay đổi giá vào `History`.
+
 ## 5. Xuất bản trang yêu cầu
 
 1. Trong Apps Script: **Triển khai → Tùy chọn triển khai mới** → bánh răng → **Ứng dụng web**.

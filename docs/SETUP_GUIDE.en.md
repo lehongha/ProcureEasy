@@ -38,6 +38,8 @@ Create a dedicated Gmail for Procurement, e.g. `procurement.company@gmail.com`. 
 | **Departments** | Add the 2 missing departments. Enter each **head's email** (used to approve requests > 100M). Untick `Active` to hide one. |
 | **Catalog** | Paste the full catalog. Each item needs a unique **Code**, **Item Name**, **Unit**, **Unit Price**. Blank `VAT %` = 8%. Untick `Active` to retire an item. Prices can change any time; existing requests keep the price at submission. |
 
+**Protect the Catalog sheet (recommended).** Anyone with edit access to the Google Sheet can change `Catalog` (and every other sheet). To limit catalog edits to Procurement: open the `Catalog` tab → right-click the tab → **Protect sheet** → **Set permissions** → **Restrict who can edit this range** → **Only you** or **Custom** and add the Procurement emails. The **Import catalog** menu is already limited to `PROCUREMENT_EMAILS` and the Sheet owner. Procurement may still make small fixes directly in `Catalog` (price, name, `Active`); use **Import catalog** for a whole supplier price list, because it shows a preview and logs price changes in `History`.
+
 ## 5. Publish the request page
 
 1. In Apps Script: **Deploy → New deployment** → gear icon → **Web app**.
