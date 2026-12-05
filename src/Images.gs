@@ -64,7 +64,15 @@ function importImages() {
   if (!folderId) { ui.alert(title, 'IMAGE_FOLDER_ID đang trống hoặc không hợp lệ / is empty or invalid.\n\n' + how, ui.ButtonSet.OK); return; }
   var folder;
   try { folder = DriveApp.getFolderById(folderId); } catch (e) {
-    ui.alert(title, 'Không mở được thư mục / Cannot open the folder (IMAGE_FOLDER_ID).\n\n' + how, ui.ButtonSet.OK);
+    var why = String(e && e.message || e);
+    var perm = /permission|authori[sz]/i.test(why);
+    ui.alert(title,
+      'Không mở được thư mục / Cannot open the folder (IMAGE_FOLDER_ID).\n' + '\nLỗi / Error: ' + why.slice(0, 300) + '\n\n' +
+      (perm
+        ? 'Thiếu quyền Drive: dán lại appsscript.json (cần "https://www.googleapis.com/auth/drive.readonly" trong oauthScopes), lưu, rồi chạy lại và bấm Cho phép.\n' +
+          'Drive permission is missing: paste the new appsscript.json (it must list "https://www.googleapis.com/auth/drive.readonly" in oauthScopes), save, run again and click Allow.'
+        : how),
+      ui.ButtonSet.OK);
     return;
   }
   var files = listDriveImages_(folder);

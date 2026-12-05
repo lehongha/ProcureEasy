@@ -587,6 +587,15 @@ test('images: cancel writes nothing; unknown folder gives a friendly alert', () 
   s.getDataRange().getValues().forEach((r, i) => { if (r[0] === 'IMAGE_FOLDER_ID') s.getRange(i + 1, 2).setValue('NOSUCHFOLDER1234567890'); });
   env.menu('importImages');
   assert.match(alertsText(env), /IMAGE_FOLDER_ID/);
+  assert.match(alertsText(env), /No item with the given ID/); // the underlying error is shown
+});
+
+test('images: a permission error explains how to fix the permission', () => {
+  const env = imgEnv();
+  env.ctx.DriveApp.getFolderById = () => { throw new Error('You do not have permission to call DriveApp.getFolderById. Required permissions: https://www.googleapis.com/auth/drive.readonly'); };
+  env.menu('importImages');
+  assert.match(alertsText(env), /appsscript\.json/);
+  assert.match(alertsText(env), /drive\.readonly/);
 });
 
 test('boot data: image and specs only for valid lh3 links', () => {
