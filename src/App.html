@@ -216,6 +216,28 @@
     return S.cat.byLabel[v] || S.cat.byName[v.toLowerCase()] || null;
   }
 
+  /* thumbnail + specs under a line whose item comes from the catalog */
+  function infoHtml(l) {
+    var c = l.code && S.cat.byCode[l.code];
+    if (!c || (!c.image && !c.specs)) return '';
+    return '<div class="line-info"><span></span><div class="info-body">' +
+      (c.image ? '<button type="button" class="thumb" data-zoom="' + esc(c.image) + '" aria-label="' + esc(c.name) + '"><img src="' + esc(c.image) + '" alt="" loading="lazy" width="56" height="56"></button>' : '') +
+      (c.specs ? '<span class="specs">' + esc(c.specs) + '</span>' : '') + '</div></div>';
+  }
+  function zoomImage(src) {
+    var ov = document.createElement('div');
+    ov.className = 'lightbox';
+    var im = document.createElement('img');
+    im.src = String(src).replace(/=w\d+$/, '=w900');
+    im.alt = '';
+    ov.appendChild(im);
+    function close() { ov.remove(); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    ov.addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(ov);
+  }
+
   /* ---------- form ---------- */
   function blankLine() { return { code: '', name: '', unit: '', price: '', qty: 1, note: '', vat: S.boot.defaultVat, custom: false }; }
 
@@ -291,6 +313,8 @@
     linesEl.addEventListener('input', onLineInput);
     linesEl.addEventListener('change', onLineInput);
     linesEl.addEventListener('click', function (ev) {
+      var zoom = ev.target.closest('[data-zoom]');
+      if (zoom) { zoomImage(zoom.dataset.zoom); return; }
       var del = ev.target.closest('[data-del]');
       if (!del) return;
       f.lines.splice(Number(del.dataset.del), 1);
@@ -318,6 +342,7 @@
         '<div class="c-amt line-amt"><span class="m-label">' + esc(t('amount')) + '</span><span data-amt>' + money(lineAmount(l)) + '</span></div>' +
         '<button type="button" class="c-del icon-btn" data-del="' + i + '" title="' + esc(t('remove')) + '" aria-label="' + esc(t('remove')) + '">×</button>' +
         '</div>' +
+        '<div data-info>' + infoHtml(l) + '</div>' +
         '<div class="line-extra"><span></span><input type="text" data-f="note" maxlength="300" placeholder="' + esc(t('lineNotePh')) + '" value="' + esc(l.note) + '"></div>' +
         '</div>';
     }).join('');
@@ -341,6 +366,7 @@
         unitEl.readOnly = false; priceEl.readOnly = false;
       }
       row.querySelector('[data-hint]').hidden = !(l.custom && l.name);
+      row.querySelector('[data-info]').innerHTML = infoHtml(l);
     } else if (fld === 'unit') l.unit = el.value;
     else if (fld === 'qty') l.qty = el.value;
     else if (fld === 'price') l.price = el.value;

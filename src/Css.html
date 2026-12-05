@@ -60,6 +60,13 @@
   .line-amt { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
   .line-extra { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 8px; margin-top: 6px; }
   .line-extra input { font-size: 13px; padding: 6px 10px; }
+  .line-info { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 8px; margin-top: 6px; }
+  .info-body { display: flex; gap: 10px; align-items: flex-start; }
+  .thumb { padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: zoom-in; line-height: 0; flex: none; }
+  .thumb img { width: 56px; height: 56px; object-fit: cover; border-radius: 5px; }
+  .specs { font-size: 12px; color: var(--muted); }
+  .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; z-index: 100; cursor: zoom-out; padding: 16px; }
+  .lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; background: #fff; }
   .hint { font-size: 12px; color: var(--warn); margin-top: 4px; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   .icon-btn { border: 0; background: transparent; color: var(--muted); width: 32px; height: 32px; border-radius: 6px; cursor: pointer; font-size: 18px; }
@@ -153,7 +160,7 @@
     .line-main .c-price { grid-area: price; }
     .line-main .c-amt { grid-area: amt; }
     .line-main .c-del { grid-area: del; align-self: start; }
-    .line-extra { grid-template-columns: 28px 1fr; }
+    .line-extra, .line-info { grid-template-columns: 28px 1fr; }
     .m-label { display: block !important; font-size: 11px; color: var(--muted); font-weight: 600; }
     .totals { max-width: none; }
   }

@@ -18,6 +18,13 @@ s.getDataRange().getValues().forEach((r, i) => {
   if (r[0] === 'LOGO' && process.env.LOGO) s.getRange(i + 1, 2).setValue(process.env.LOGO);
   if (r[0] === 'SYSTEM_NAME' && process.env.SYSTEM_NAME) s.getRange(i + 1, 2).setValue(process.env.SYSTEM_NAME);
 });
+if (process.env.PREVIEW_IMAGES) { // demo: first 3 catalog items get an image link (a data-URI-free placeholder) and specs
+  const c = env.ss.getSheetByName('Catalog');
+  for (let i = 0; i < 3; i++) {
+    c.getRange(2 + i, 9).setValue('https://lh3.googleusercontent.com/d/DEMOIMAGEID' + i + 'abcdefghij=w400');
+    c.getRange(2 + i, 10).setValue('Demo specs: size A4, 80gsm, 500 sheets per ream, white');
+  }
+}
 env.ss.getSheetByName('Departments').getRange(2, 3).setValue('head.hanoi@example.com');
 
 const SHIM = `<script>

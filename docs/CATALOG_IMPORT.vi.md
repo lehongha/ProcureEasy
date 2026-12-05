@@ -24,8 +24,12 @@ Theo chú thích cuối danh mục, giá "có thể thay đổi", nên cần nh�
    Tải `Catalog_import.xlsx` lên Google Drive → mở bằng Google Sheets. Lọc cột `Review` (các cờ: `name?`, `unit?`, `price?`, `duplicate-in-pdf`). Dùng `Source page` và `catalog/preview.html` để đối chiếu với PDF. Đặt `Active = Yes` khi dòng đã đúng; các dòng giá "CALL" giữ `No` cho tới khi phòng Mua hàng nhập giá.
 2. **Nạp vào hệ thống bằng "Import catalog".**
    Dán các dòng đã soát (cột Code, Name, Unit, Price, VAT %, Category, Supplier, Active, Image, Specs) dưới dòng tiêu đề của sheet `Catalog Import` (menu tự tạo ở lần đầu), rồi chạy menu **Import catalog**. Xem mục "Nhập bảng giá" bên dưới. Các bước này dùng lại mỗi khi nhà cung cấp gửi bảng giá mới.
-3. **Ảnh.**
-   Tải `catalog/images/` lên một thư mục Drive chia sẻ *Bất kỳ ai có đường liên kết – Người xem*. Một hàm menu nhỏ "Import images" (đọc thư mục, khớp tên tệp trong cột `Image`, ghi `https://lh3.googleusercontent.com/d/<id>=w400`) giúp trang yêu cầu hiện ảnh nhỏ cạnh mỗi mặt hàng. Chỉ cần quyền `drive.readonly`.
+   Tệp sẵn sàng để dán với đúng 10 cột này nằm ở `catalog/Catalog_staging.xlsx` (đủ 1.187 dòng; 12 dòng không trích được tên sẽ bị bỏ qua khi nhập và được liệt kê trong bản xem trước).
+3. **Ảnh (menu "Import images").**
+   1. Tải nội dung thư mục `catalog/images/` lên một thư mục Google Drive và chia sẻ *Bất kỳ ai có đường liên kết – Người xem*.
+   2. Trong `Settings`, dán link (hoặc ID) thư mục vào `IMAGE_FOLDER_ID`. Dòng này tự được thêm khi chạy menu lần đầu nếu sheet Settings chưa có.
+   3. Chạy menu **Import images** (chỉ phòng Mua hàng; lần đầu sẽ xin quyền chỉ-đọc Drive). Hệ thống khớp tên tệp trong cột `Image` của `Catalog` (không phân biệt hoa thường, gồm cả thư mục con), cho biết sẽ gắn bao nhiêu, tên nào không có trong thư mục, bao nhiêu tệp chưa chia sẻ, rồi ghi lại ô thành `https://lh3.googleusercontent.com/d/<id>=w400`. Chạy lại chỉ xử lý các ô còn là tên tệp; chỉ cột `Image` bị thay đổi.
+   4. Trên trang yêu cầu, chọn mặt hàng sẽ hiện ảnh nhỏ và thông số dưới dòng; bấm vào ảnh để phóng to. Mặt hàng không có ảnh/thông số hiển thị như cũ.
 
 ## Nhập bảng giá (chỉ phòng Mua hàng)
 

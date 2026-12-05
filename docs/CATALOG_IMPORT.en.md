@@ -24,8 +24,12 @@ Prices "may change" per the catalogue footer, so plan to re-import when the supp
    Upload `Catalog_import.xlsx` to Google Drive → open with Google Sheets. Filter the `Review` column (flags: `name?`, `unit?`, `price?`, `duplicate-in-pdf`). Use `Source page` and `catalog/preview.html` to check against the PDF. Set `Active = Yes` when a row is correct; rows with price "CALL" stay `No` until Procurement enters a price.
 2. **Load into the system with "Import catalog".**
    Paste the reviewed rows (columns Code, Name, Unit, Price, VAT %, Category, Supplier, Active, Image, Specs) under the header of the `Catalog Import` sheet (the menu creates it the first time), then run menu **Import catalog**. See "Importing a price list" below. The same steps are used every time the supplier sends a new price list.
-3. **Photos.**
-   Upload `catalog/images/` to a Drive folder shared *Anyone with the link – Viewer*. A small "Import images" menu function (reads the folder, matches file names in the `Image` column, writes `https://lh3.googleusercontent.com/d/<id>=w400`) lets the request page show a thumbnail next to each item. Needs only the `drive.readonly` scope.
+   A ready-to-paste file with exactly these 10 columns is in `catalog/Catalog_staging.xlsx` (all 1,187 rows; the 12 rows with no extracted name are skipped by the import and listed in the preview).
+3. **Photos (menu "Import images").**
+   1. Upload the contents of `catalog/images/` to a Google Drive folder and share it *Anyone with the link – Viewer*.
+   2. In `Settings`, paste the folder link (or ID) into `IMAGE_FOLDER_ID`. The row is added automatically the first time you run the menu if your Settings sheet doesn't have it.
+   3. Run menu **Import images** (Procurement only; the first run asks for read-only Drive permission). It matches the file names in the `Catalog` → `Image` column (case-insensitive, subfolders included), shows how many it will link, which names aren't in the folder and how many files aren't shared, then rewrites the cells as `https://lh3.googleusercontent.com/d/<id>=w400`. Re-running only handles cells that are still file names; the `Image` cells are the only thing it changes.
+   4. On the request page, choosing an item now shows its thumbnail and specs under the line; tapping the thumbnail enlarges it. Items without an image or specs look as before.
 
 ## Importing a price list (Procurement only)
 

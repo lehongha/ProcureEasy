@@ -4,7 +4,7 @@ Free purchase-request portal for 15 departments, built on Google Sheets + Apps S
 
 - **Departments:** bilingual (VI/EN) web page; pick items from the catalog (several lines per request); edit / cancel / reorder through a private link; email notifications.
 - **Approval:** requests above 100,000,000 VND (incl. VAT) go to the department head by email.
-- **Procurement:** works in the Google Sheet; one-click consolidated order sheet in the 1-Nov layout (by department + by item and supplier); batch status updates; daily digest; archive; **Import catalog** menu (Procurement-only, preview + upsert, see [docs/CATALOG_IMPORT.en.md](docs/CATALOG_IMPORT.en.md)).
+- **Procurement:** works in the Google Sheet; one-click consolidated order sheet in the 1-Nov layout (by department + by item and supplier); batch status updates; daily digest; archive; **Import catalog** and **Import images** menus (Procurement-only; see [docs/CATALOG_IMPORT.en.md](docs/CATALOG_IMPORT.en.md)).
 
 **Name & logo:** set `SYSTEM_NAME` and `LOGO` (emoji, https image, or shared Google Drive link) in the Settings sheet.
 
