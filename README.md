@@ -8,7 +8,7 @@ Free purchase-request portal for 15 departments, built on Google Sheets + Apps S
 
 **Name & logo:** set `SYSTEM_NAME` and `LOGO` (emoji, https image, or shared Google Drive link) in the Settings sheet.
 
-**To install:** follow [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md) and paste the 3 files from `dist/`.
+**To install:** follow [docs/SETUP_GUIDE.en.md](docs/SETUP_GUIDE.en.md) (English) / [docs/SETUP_GUIDE.vi.md](docs/SETUP_GUIDE.vi.md) (Tiếng Việt) and paste the 3 files from `dist/`.
 
 ## Development
 
