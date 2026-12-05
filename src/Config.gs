@@ -16,10 +16,14 @@ var SH = {
   AITEMS: 'Archive_Items'
 };
 
+var IMPORT_PRICE_ALERT_PCT = 0.30; // catalog import: flag price changes above this fraction
+var CATALOG_IMPORT_SHEET = 'Catalog Import';
+
 var HEADERS = {};
 HEADERS[SH.SETTINGS] = ['Key', 'Value', 'Description'];
 HEADERS[SH.DEPTS] = ['Department', 'Head Name', 'Head Email', 'Active'];
-HEADERS[SH.CATALOG] = ['Code', 'Item Name', 'Unit', 'Unit Price', 'VAT %', 'Category', 'Supplier', 'Active'];
+HEADERS[SH.CATALOG] = ['Code', 'Item Name', 'Unit', 'Unit Price', 'VAT %', 'Category', 'Supplier', 'Active', 'Image', 'Specs'];
+HEADERS[CATALOG_IMPORT_SHEET] = ['Code', 'Name', 'Unit', 'Price', 'VAT %', 'Category', 'Supplier', 'Active', 'Image', 'Specs'];
 HEADERS[SH.REQ] = [
   'Request ID', 'Created At', 'Updated At', 'Department', 'Requester Name', 'Requester Email',
   'Needed By', 'Urgent', 'Requester Note', 'Lines', 'Subtotal', 'VAT Amount', 'Total With VAT',

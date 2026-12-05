@@ -6,6 +6,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu(menuTitle_())
     .addItem('Cài đặt lần đầu / First-time setup', 'setup')
     .addSeparator()
+    .addItem('Nhập danh mục / Import catalog', 'importCatalog')
     .addItem('Tổng hợp đơn hàng / Consolidate orders', 'createConsolidatedSheet')
     .addItem('Đánh dấu lô đã đặt hàng / Mark batch Ordered', 'markBatchOrdered')
     .addItem('Đánh dấu lô đã giao / Mark batch Delivered', 'markBatchDelivered')
@@ -75,6 +76,7 @@ function setup() {
   shD.setColumnWidth(1, 200); shD.setColumnWidth(2, 180); shD.setColumnWidth(3, 260);
 
   // Catalog
+  ensureCatalogColumns_();
   var shC = ss.getSheetByName(SH.CATALOG);
   if (shC.getLastRow() < 2) {
     var cat = SEED_CATALOG.map(function (c) { return [c[0], c[1], c[2], c[3], 0.08, c[4], SEED_SUPPLIER, true]; });
@@ -84,6 +86,7 @@ function setup() {
   shC.getRange('D2:D').setNumberFormat('#,##0');
   shC.getRange('E2:E').setNumberFormat('0%');
   shC.setColumnWidth(2, 320);
+  shC.setColumnWidth(9, 220); shC.setColumnWidth(10, 260);
 
   // Requests
   var shR = ss.getSheetByName(SH.REQ);
@@ -126,6 +129,19 @@ function setup() {
     '3. Catalog: dán danh mục đầy đủ / paste the full catalog\n' +
     '4. Deploy → New deployment → Web app (Execute as: Me, Access: Anyone), rồi dán link vào Settings → WEB_APP_URL / then paste the URL into Settings → WEB_APP_URL',
     ui.ButtonSet.OK);
+}
+
+/** Older sheets have 8 Catalog columns: add the Image and Specs headers. Idempotent. */
+function ensureCatalogColumns_() {
+  var sh = ss_().getSheetByName(SH.CATALOG);
+  if (!sh) return;
+  var h = HEADERS[SH.CATALOG];
+  if (sh.getMaxColumns() < 10) sh.insertColumnsAfter(sh.getMaxColumns(), 10 - sh.getMaxColumns());
+  var cur = sh.getRange(1, 9, 1, 2).getValues()[0];
+  if (String(cur[0]) !== h[8] || String(cur[1]) !== h[9]) {
+    sh.getRange(1, 9, 1, 2).setValues([[h[8], h[9]]]);
+    sh.getRange(1, 9, 1, 2).setFontWeight('bold').setBackground('#0f5132').setFontColor('#ffffff').setWrap(true);
+  }
 }
 
 function addStatusColors_(sh, maxR) {

@@ -274,3 +274,262 @@ test('branding: SYSTEM_NAME and LOGO from Settings drive the page, menu and emai
   assert.equal(env.call('parseLogo_', 'https://x.example/a.png" onerror="x').type, 'text');
   assert.equal(env.call('parseLogo_', '📦').text, '📦');
 });
+
+/* ---------------- catalog import ---------------- */
+
+test('catalog has Image and Specs columns after setup', () => {
+  const env = freshEnv();
+  const h = env.ss.getSheetByName('Catalog').getRange(1, 1, 1, 10).getValues()[0];
+  assert.deepEqual(h.slice(8), ['Image', 'Specs']);
+  assert.equal(env.call('getBootData').catalog.length, 41);
+});
+
+test('ensureCatalogColumns_ adds headers to an old 8-column sheet', () => {
+  const env = freshEnv();
+  env.ss.getSheetByName('Catalog').getRange(1, 9, 1, 2).setValues([['', '']]);
+  env.call('ensureCatalogColumns_');
+  const h = env.ss.getSheetByName('Catalog').getRange(1, 9, 1, 2).getValues()[0];
+  assert.deepEqual(h, ['Image', 'Specs']);
+});
+
+test('isProcurementUser_: listed email or owner only', () => {
+  const env = freshEnv();
+  assert.equal(env.call('isProcurementUser_', 'Procurement@Example.com'), true);
+  assert.equal(env.call('isProcurementUser_', 'owner@example.com'), true);
+  assert.equal(env.call('isProcurementUser_', 'a@example.com'), false);
+  assert.equal(env.call('isProcurementUser_', ''), false);
+});
+
+test('isProcurementUser_: empty PROCUREMENT_EMAILS means owner only', () => {
+  const env = freshEnv();
+  const s = env.ss.getSheetByName('Settings');
+  s.getDataRange().getValues().forEach((r, i) => { if (r[0] === 'PROCUREMENT_EMAILS') s.getRange(i + 1, 2).setValue(''); });
+  assert.equal(env.call('isProcurementUser_', 'procurement@example.com'), false);
+  assert.equal(env.call('isProcurementUser_', 'owner@example.com'), true);
+});
+
+test('assertProcurement_ throws for an outsider', () => {
+  const env = freshEnv({ userEmail: 'outsider@example.com' });
+  assert.throws(() => env.call('assertProcurement_'), /Procurement/);
+});
+
+/* planner: rows = [Code, Name, Unit, Price, VAT %, Category, Supplier, Active, Image, Specs] */
+const J = x => JSON.parse(JSON.stringify(x));
+const plan = (env, st, cat) => J(env.call('planCatalogImport_', st, cat));
+const CAT = () => [['A1', 'Pen', 'pcs', 1000, 0.08, 'Office', 'S', true, '', ''], ['B2', 'Pad', 'pcs', 2000, 0.08, 'Office', 'S', true, '', '']];
+
+test('planner: new code is created', () => {
+  const p = plan(freshEnv(), [['C3', 'Ink', 'bt', 5000, '', 'Office', 'S', '', '', '']], CAT());
+  assert.equal(p.creates.length, 1);
+  assert.equal(p.creates[0][0], 'C3');
+  assert.equal(p.creates[0][7], true);
+});
+
+test('planner: price change is an update; identical is unchanged', () => {
+  const p = plan(freshEnv(), [['A1', 'Pen', 'pcs', 1100, '', '', '', '', '', ''], ['B2', 'Pad', 'pcs', 2000, '', '', '', '', '', '']], CAT());
+  assert.equal(p.updates.length, 1);
+  assert.deepEqual([p.updates[0].rowIndex, p.updates[0].priceFrom, p.updates[0].priceTo], [0, 1000, 1100]);
+  assert.equal(p.unchanged, 1);
+});
+
+test('planner: CALL price on a new item creates it inactive; on existing keeps old price', () => {
+  const p = plan(freshEnv(), [['C3', 'Ink', 'bt', 'call', '', '', '', '', '', ''], ['A1', 'Pen', 'pcs', '', '', '', '', '', '', '']], CAT());
+  assert.equal(p.creates[0][7], false);
+  assert.equal(p.creates[0][3], '');
+  assert.equal(p.updates.length, 0);
+  assert.equal(p.unchanged, 1);
+});
+
+test('planner: duplicate code in staging, last wins and is reported', () => {
+  const p = plan(freshEnv(), [['A1', 'Pen', 'pcs', 1100, '', '', '', '', '', ''], ['A1', 'Pen', 'pcs', 1200, '', '', '', '', '', '']], CAT());
+  assert.deepEqual(p.duplicates, ['A1']);
+  assert.equal(p.updates[0].priceTo, 1200);
+});
+
+test('planner: invalid rows reported with 1-based staging line', () => {
+  const p = plan(freshEnv(), [['C3', '', 'bt', 5, '', '', '', '', '', ''], ['D4', 'X', 'bt', 'abc', '', '', '', '', '', ''], ['E5', 'Y', 'bt', -5, '', '', '', '', '', '']], CAT());
+  assert.deepEqual(p.invalid.map(i => i.line), [1, 2, 3]);
+  assert.equal(p.creates.length, 0);
+});
+
+test('planner: missing codes and big price changes', () => {
+  const p = plan(freshEnv(), [['A1', 'Pen', 'pcs', 1400, '', '', '', '', '', '']], CAT());
+  assert.deepEqual(p.missing.map(m => m.code), ['B2']);
+  assert.equal(p.bigChanges.length, 1);
+  const q = plan(freshEnv(), [['A1', 'Pen', 'pcs', 1100, '', '', '', '', '', '']], CAT());
+  assert.equal(q.bigChanges.length, 0);
+});
+
+test('planner: text prices like "62.000" parse to 62000; formulas are not special here', () => {
+  const p = plan(freshEnv(), [['C3', 'Ink', 'bt', '62.000', '', '', '', '', '', '']], CAT());
+  assert.equal(p.creates[0][3], 62000);
+});
+
+/* import flow (menu) */
+function setStaging(env, rows) {
+  let sh = env.ss.getSheetByName('Catalog Import');
+  if (!sh) sh = env.ss.insertSheet('Catalog Import');
+  sh.getRange(1, 1, 1, 10).setValues([['Code', 'Name', 'Unit', 'Price', 'VAT %', 'Category', 'Supplier', 'Active', 'Image', 'Specs']]);
+  if (rows.length) sh.getRange(2, 1, rows.length, 10).setValues(rows);
+}
+const cat = (env, code) => env.sheetObjects('Catalog').find(r => r['Code'] === code);
+const alertsText = env => env.state.uiLog.filter(l => l[0] === 'alert').map(l => l[1]).join('\n');
+const histCount = (env, a) => env.sheetObjects('History').filter(h => h['Action'] === a).length;
+
+function stagingForHappyPath(env) {
+  const p = cat(env, 'VPP-001'), q = cat(env, 'PAN-002');
+  return [
+    ['VPP-001', p['Item Name'], p['Unit'], p['Unit Price'] + 100, '', '', '', '', '', ''],
+    ['PAN-002', q['Item Name'], q['Unit'], q['Unit Price'], '', '', '', '', '', ''],
+    ['NEW-1', 'New item', 'pcs', 7000, 0.08, 'Test', 'Sup', '', 'img.jpg', 'spec text']
+  ];
+}
+
+test('import: outsider is refused and nothing changes', () => {
+  const env = freshEnv({ userEmail: 'outsider@example.com' });
+  env.menu('importCatalog');
+  assert.match(alertsText(env), /Procurement/);
+  assert.equal(env.sheetObjects('Catalog').length, 41);
+  assert.equal(env.ss.getSheetByName('Catalog Import'), null);
+});
+
+test('import: no staging sheet -> created, friendly alert, catalog untouched', () => {
+  const env = freshEnv();
+  env.menu('importCatalog');
+  assert.ok(env.ss.getSheetByName('Catalog Import'));
+  assert.match(alertsText(env), /Catalog Import/);
+  assert.equal(env.sheetObjects('Catalog').length, 41);
+});
+
+test('import: upserts, keeps missing items active when deactivate is declined, logs history', () => {
+  const env = freshEnv();
+  const before = cat(env, 'VPP-001')['Unit Price'];
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.equal(env.sheetObjects('Catalog').length, 42);
+  assert.equal(cat(env, 'VPP-001')['Unit Price'], before + 100);
+  assert.equal(cat(env, 'NEW-1')['Image'], 'img.jpg');
+  assert.equal(cat(env, 'NEW-1')['Active'], true);
+  assert.equal(env.sheetObjects('Catalog').filter(r => r['Active'] === false).length, 0);
+  assert.equal(histCount(env, 'Catalog import'), 1);
+  assert.equal(histCount(env, 'Price change'), 1);
+});
+
+test('import: re-running the same staging changes nothing', () => {
+  const env = freshEnv();
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.equal(env.sheetObjects('Catalog').length, 42);
+  assert.equal(histCount(env, 'Price change'), 1);
+});
+
+test('import: deactivate-missing YES deactivates absent codes only', () => {
+  const env = freshEnv();
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.OK, Button.YES]);
+  const rows = env.sheetObjects('Catalog');
+  assert.equal(rows.filter(r => r['Active'] === true).length, 3);
+  assert.equal(rows.filter(r => r['Active'] === false).length, 39);
+  assert.equal(cat(env, 'VPP-001')['Active'], true);
+});
+
+test('import: cancelling the preview changes nothing', () => {
+  const env = freshEnv();
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.CANCEL]);
+  assert.equal(env.sheetObjects('Catalog').length, 41);
+  assert.equal(histCount(env, 'Catalog import'), 0);
+});
+
+test('import: text starting with = is written with a leading apostrophe', () => {
+  const env = freshEnv();
+  setStaging(env, [['NEW-2', '=HYPERLINK("x")', 'pcs', 100, '', '', '', '', '', '']]);
+  const sh = env.ss.getSheetByName('Catalog');
+  const orig = sh.set.bind(sh);
+  const written = [];
+  sh.set = (r, c, v) => { written.push(v); orig(r, c, v); };
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.ok(written.includes("'=HYPERLINK(\"x\")"));
+  assert.equal(cat(env, 'NEW-2')['Item Name'], '=HYPERLINK("x")'); // stored as text
+});
+
+/* review fixes */
+test('access: falls back to the effective user when the active user email is empty', () => {
+  const env = freshEnv({ userEmail: '', effectiveEmail: 'procurement@example.com' });
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.equal(env.sheetObjects('Catalog').length, 42);
+  const env2 = freshEnv({ userEmail: '', effectiveEmail: '' });
+  env2.menu('importCatalog');
+  assert.match(alertsText(env2), /Procurement/);
+});
+
+test('manifest requests the userinfo.email scope', () => {
+  const m = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'appsscript.json'), 'utf8'));
+  assert.ok(m.oauthScopes.includes('https://www.googleapis.com/auth/userinfo.email'));
+});
+
+test('import: untouched catalog cells are never rewritten', () => {
+  const env = freshEnv();
+  env.ss.getSheetByName('Catalog').getRange(3, 10).setValue('10-12'); // row of an item that will not change
+  const sh = env.ss.getSheetByName('Catalog');
+  const orig = sh.set.bind(sh);
+  const written = [];
+  sh.set = (r, c, v) => { written.push([r, c]); orig(r, c, v); };
+  const p = cat(env, 'VPP-001');
+  setStaging(env, [['VPP-001', p['Item Name'], p['Unit'], p['Unit Price'] + 100, '', '', '', '', '', '']]);
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.deepEqual(written, [[2, 4]]); // only VPP-001's price cell
+});
+
+test('import: a row with a bad price does not make its code "missing"', () => {
+  const env = freshEnv();
+  const p = cat(env, 'VPP-001');
+  setStaging(env, [['VPP-001', p['Item Name'], p['Unit'], 'abc', '', '', '', '', '', '']]);
+  env.menu('importCatalog', [], [Button.OK, Button.YES]);
+  assert.equal(cat(env, 'VPP-001')['Active'], true);
+});
+
+test('import: deactivation is logged per code', () => {
+  const env = freshEnv();
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.OK, Button.YES]);
+  assert.equal(histCount(env, 'Deactivated'), 39);
+});
+
+test('import: catalog edited while the preview is open -> aborted, nothing written', () => {
+  const env = freshEnv();
+  setStaging(env, stagingForHappyPath(env));
+  const edit = () => { env.ss.getSheetByName('Catalog').getRange(2, 4).setValue(123); return Button.OK; };
+  env.menu('importCatalog', [], [edit, Button.NO]);
+  assert.equal(env.sheetObjects('Catalog').length, 41);
+  assert.equal(histCount(env, 'Catalog import'), 0);
+  assert.match(alertsText(env), /changed|thay đổi/i);
+});
+
+test('import: grows the sheet when the grid is full', () => {
+  const env = freshEnv();
+  const sh = env.ss.getSheetByName('Catalog');
+  sh.maxRows = sh.data.length; // grid exactly full
+  let grown = 0;
+  const orig = sh.insertRowsAfter.bind(sh);
+  sh.insertRowsAfter = (a, n) => { grown += n; orig(a, n); };
+  setStaging(env, [['NEW-9', 'Item', 'pcs', 100, '', '', '', '', '', '']]);
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.ok(grown >= 1);
+});
+
+test('planner: invalid VAT is reported; ambiguous or zero prices are handled', () => {
+  const env = freshEnv();
+  const row = (price, vat) => [['Z9', 'Zed', 'pcs', price, vat, '', '', '', '', '']];
+  assert.equal(plan(env, row(100, 'abc'), CAT()).invalid.length, 1);
+  assert.equal(plan(env, row(100, -8), CAT()).invalid.length, 1);
+  assert.equal(plan(env, row('62.5', ''), CAT()).invalid.length, 1);
+  assert.equal(plan(env, row('1,5', ''), CAT()).invalid.length, 1);
+  assert.equal(plan(env, row(62.5, ''), CAT()).invalid.length, 1);
+  assert.equal(plan(env, row('1.234.567', ''), CAT()).creates[0][3], 1234567);
+  const z = plan(env, row(0, ''), CAT());
+  assert.equal(z.creates[0][3], '');
+  assert.equal(z.creates[0][7], false);
+});
