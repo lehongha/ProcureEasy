@@ -95,3 +95,83 @@ function planCatalogImport_(stagingRows, catalogRows) {
   plan.bigChanges.sort(function (a, b) { return Math.abs(b.pct) - Math.abs(a.pct); });
   return plan;
 }
+
+/** Menu: preview and apply the staging sheet to Catalog. Procurement only. */
+function importCatalog() {
+  requireUi_();
+  var ui = SpreadsheetApp.getUi();
+  try { assertProcurement_(); } catch (e) {
+    ui.alert('Không có quyền / No access', e.message, ui.ButtonSet.OK);
+    return;
+  }
+  withLock_(function () { runCatalogImport_(ui); });
+}
+
+function importPct_(p) { return (p > 0 ? '+' : '') + Math.round(p * 1000) / 10 + '%'; }
+function importMoney_(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+
+function runCatalogImport_(ui) {
+  var ss = ss_();
+  var user = '';
+  try { user = Session.getActiveUser().getEmail(); } catch (e) { /* unknown */ }
+  ensureCatalogColumns_();
+  var st = ensureSheet_(ss, CATALOG_IMPORT_SHEET);
+  if (st.getLastRow() < 2) {
+    ui.alert('Nhập danh mục / Import catalog',
+      'Sheet "' + CATALOG_IMPORT_SHEET + '" đang trống. Dán các dòng (Code, Name, Unit, Price, VAT %, Category, Supplier, Active, Image, Specs) ngay dưới dòng tiêu đề rồi chạy lại.\n' +
+      'Sheet "' + CATALOG_IMPORT_SHEET + '" is empty. Paste the rows under the header (Code, Name, Unit, Price, VAT %, Category, Supplier, Active, Image, Specs) and run this again.',
+      ui.ButtonSet.OK);
+    return;
+  }
+  var staging = st.getRange(2, 1, st.getLastRow() - 1, 10).getValues();
+  var shC = sheet_(SH.CATALOG);
+  var catRows = shC.getLastRow() < 2 ? [] : shC.getRange(2, 1, shC.getLastRow() - 1, 10).getValues();
+  var plan = planCatalogImport_(staging, catRows);
+  var activeMissing = plan.missing.filter(function (m) { return isActive_(catRows[m.rowIndex][7]); });
+
+  var msg = 'Mới / New: ' + plan.creates.length + '\n' +
+    'Thay đổi / Changed: ' + plan.updates.length + '\n' +
+    'Không đổi / Unchanged: ' + plan.unchanged + '\n' +
+    'Không hợp lệ / Invalid: ' + plan.invalid.length + (plan.invalid.length ? ' (dòng / lines ' + plan.invalid.slice(0, 10).map(function (i) { return i.line; }).join(', ') + ')' : '') + '\n' +
+    'Mã trùng / Duplicate codes: ' + plan.duplicates.length + '\n' +
+    'Có trong danh mục nhưng không có trong file / In catalog but not in file: ' + plan.missing.length;
+  if (plan.bigChanges.length) {
+    msg += '\n\nGiá đổi mạnh (>' + Math.round(IMPORT_PRICE_ALERT_PCT * 100) + '%) / Large price changes:\n' +
+      plan.bigChanges.slice(0, 10).map(function (b) {
+        return b.code + ': ' + importMoney_(b.from) + ' → ' + importMoney_(b.to) + ' (' + importPct_(b.pct) + ')';
+      }).join('\n');
+    if (plan.bigChanges.length > 10) msg += '\n… +' + (plan.bigChanges.length - 10);
+  }
+  msg += '\n\nOK để áp dụng / OK to apply. Cancel để hủy / Cancel to abort.';
+  if (ui.alert('Nhập danh mục / Import catalog', msg, ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
+
+  var deactivate = false;
+  if (activeMissing.length) {
+    deactivate = ui.alert('Ẩn mặt hàng không có trong file? / Deactivate missing items?',
+      activeMissing.length + ' mặt hàng đang hoạt động không có trong file. Đặt Active = No?\n' +
+      activeMissing.length + ' active items are not in the file. Set Active = No?\n\n(Yes: ẩn / deactivate — No: giữ nguyên / keep as is)',
+      ui.ButtonSet.YES_NO) === ui.Button.YES;
+  }
+
+  // one write for existing rows, one append for new rows
+  var out = catRows.map(function (r) { var c = r.slice(); while (c.length < 10) c.push(''); return c; });
+  var clean = function (row) { return row.map(function (v) { return typeof v === 'string' ? safe_(v) : v; }); };
+  plan.updates.forEach(function (u) { out[u.rowIndex] = clean(u.row); });
+  if (deactivate) activeMissing.forEach(function (m) { out[m.rowIndex][7] = false; });
+  if (out.length && (plan.updates.length || deactivate)) shC.getRange(2, 1, out.length, 10).setValues(out);
+  if (plan.creates.length) shC.getRange(shC.getLastRow() + 1, 1, plan.creates.length, 10).setValues(plan.creates.map(clean));
+
+  var now = new Date();
+  var hist = [[now, 'CATALOG', 'Catalog import', safe_(user),
+    'new ' + plan.creates.length + ', changed ' + plan.updates.length + ', unchanged ' + plan.unchanged +
+    ', invalid ' + plan.invalid.length + ', deactivated ' + (deactivate ? activeMissing.length : 0)]];
+  plan.updates.forEach(function (u) {
+    if (u.priceFrom !== u.priceTo) hist.push([now, 'CATALOG', 'Price change', safe_(user), safe_(str_(u.row[0]) + ': ' + u.priceFrom + ' → ' + u.priceTo)]);
+  });
+  var shH = sheet_(SH.HIST);
+  shH.getRange(shH.getLastRow() + 1, 1, hist.length, 5).setValues(hist);
+
+  ui.alert('Xong / Done',
+    'Mới / New: ' + plan.creates.length + '\nCập nhật / Updated: ' + plan.updates.length +
+    '\nĐã ẩn / Deactivated: ' + (deactivate ? activeMissing.length : 0), ui.ButtonSet.OK);
+}

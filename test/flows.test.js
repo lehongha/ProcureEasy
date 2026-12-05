@@ -364,3 +364,92 @@ test('planner: text prices like "62.000" parse to 62000; formulas are not specia
   const p = plan(freshEnv(), [['C3', 'Ink', 'bt', '62.000', '', '', '', '', '', '']], CAT());
   assert.equal(p.creates[0][3], 62000);
 });
+
+/* import flow (menu) */
+function setStaging(env, rows) {
+  let sh = env.ss.getSheetByName('Catalog Import');
+  if (!sh) sh = env.ss.insertSheet('Catalog Import');
+  sh.getRange(1, 1, 1, 10).setValues([['Code', 'Name', 'Unit', 'Price', 'VAT %', 'Category', 'Supplier', 'Active', 'Image', 'Specs']]);
+  if (rows.length) sh.getRange(2, 1, rows.length, 10).setValues(rows);
+}
+const cat = (env, code) => env.sheetObjects('Catalog').find(r => r['Code'] === code);
+const alertsText = env => env.state.uiLog.filter(l => l[0] === 'alert').map(l => l[1]).join('\n');
+const histCount = (env, a) => env.sheetObjects('History').filter(h => h['Action'] === a).length;
+
+function stagingForHappyPath(env) {
+  const p = cat(env, 'VPP-001'), q = cat(env, 'PAN-002');
+  return [
+    ['VPP-001', p['Item Name'], p['Unit'], p['Unit Price'] + 100, '', '', '', '', '', ''],
+    ['PAN-002', q['Item Name'], q['Unit'], q['Unit Price'], '', '', '', '', '', ''],
+    ['NEW-1', 'New item', 'pcs', 7000, 0.08, 'Test', 'Sup', '', 'img.jpg', 'spec text']
+  ];
+}
+
+test('import: outsider is refused and nothing changes', () => {
+  const env = freshEnv({ userEmail: 'outsider@example.com' });
+  env.menu('importCatalog');
+  assert.match(alertsText(env), /Procurement/);
+  assert.equal(env.sheetObjects('Catalog').length, 41);
+  assert.equal(env.ss.getSheetByName('Catalog Import'), null);
+});
+
+test('import: no staging sheet -> created, friendly alert, catalog untouched', () => {
+  const env = freshEnv();
+  env.menu('importCatalog');
+  assert.ok(env.ss.getSheetByName('Catalog Import'));
+  assert.match(alertsText(env), /Catalog Import/);
+  assert.equal(env.sheetObjects('Catalog').length, 41);
+});
+
+test('import: upserts, keeps missing items active when deactivate is declined, logs history', () => {
+  const env = freshEnv();
+  const before = cat(env, 'VPP-001')['Unit Price'];
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.equal(env.sheetObjects('Catalog').length, 42);
+  assert.equal(cat(env, 'VPP-001')['Unit Price'], before + 100);
+  assert.equal(cat(env, 'NEW-1')['Image'], 'img.jpg');
+  assert.equal(cat(env, 'NEW-1')['Active'], true);
+  assert.equal(env.sheetObjects('Catalog').filter(r => r['Active'] === false).length, 0);
+  assert.equal(histCount(env, 'Catalog import'), 1);
+  assert.equal(histCount(env, 'Price change'), 1);
+});
+
+test('import: re-running the same staging changes nothing', () => {
+  const env = freshEnv();
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.equal(env.sheetObjects('Catalog').length, 42);
+  assert.equal(histCount(env, 'Price change'), 1);
+});
+
+test('import: deactivate-missing YES deactivates absent codes only', () => {
+  const env = freshEnv();
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.OK, Button.YES]);
+  const rows = env.sheetObjects('Catalog');
+  assert.equal(rows.filter(r => r['Active'] === true).length, 3);
+  assert.equal(rows.filter(r => r['Active'] === false).length, 39);
+  assert.equal(cat(env, 'VPP-001')['Active'], true);
+});
+
+test('import: cancelling the preview changes nothing', () => {
+  const env = freshEnv();
+  setStaging(env, stagingForHappyPath(env));
+  env.menu('importCatalog', [], [Button.CANCEL]);
+  assert.equal(env.sheetObjects('Catalog').length, 41);
+  assert.equal(histCount(env, 'Catalog import'), 0);
+});
+
+test('import: text starting with = is written with a leading apostrophe', () => {
+  const env = freshEnv();
+  setStaging(env, [['NEW-2', '=HYPERLINK("x")', 'pcs', 100, '', '', '', '', '', '']]);
+  const sh = env.ss.getSheetByName('Catalog');
+  const orig = sh.set.bind(sh);
+  const written = [];
+  sh.set = (r, c, v) => { written.push(v); orig(r, c, v); };
+  env.menu('importCatalog', [], [Button.OK, Button.NO]);
+  assert.ok(written.includes("'=HYPERLINK(\"x\")"));
+  assert.equal(cat(env, 'NEW-2')['Item Name'], '=HYPERLINK("x")'); // stored as text
+});

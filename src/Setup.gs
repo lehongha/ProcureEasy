@@ -6,6 +6,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu(menuTitle_())
     .addItem('Cài đặt lần đầu / First-time setup', 'setup')
     .addSeparator()
+    .addItem('Nhập danh mục / Import catalog', 'importCatalog')
     .addItem('Tổng hợp đơn hàng / Consolidate orders', 'createConsolidatedSheet')
     .addItem('Đánh dấu lô đã đặt hàng / Mark batch Ordered', 'markBatchOrdered')
     .addItem('Đánh dấu lô đã giao / Mark batch Delivered', 'markBatchDelivered')
