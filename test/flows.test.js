@@ -291,3 +291,24 @@ test('ensureCatalogColumns_ adds headers to an old 8-column sheet', () => {
   const h = env.ss.getSheetByName('Catalog').getRange(1, 9, 1, 2).getValues()[0];
   assert.deepEqual(h, ['Image', 'Specs']);
 });
+
+test('isProcurementUser_: listed email or owner only', () => {
+  const env = freshEnv();
+  assert.equal(env.call('isProcurementUser_', 'Procurement@Example.com'), true);
+  assert.equal(env.call('isProcurementUser_', 'owner@example.com'), true);
+  assert.equal(env.call('isProcurementUser_', 'a@example.com'), false);
+  assert.equal(env.call('isProcurementUser_', ''), false);
+});
+
+test('isProcurementUser_: empty PROCUREMENT_EMAILS means owner only', () => {
+  const env = freshEnv();
+  const s = env.ss.getSheetByName('Settings');
+  s.getDataRange().getValues().forEach((r, i) => { if (r[0] === 'PROCUREMENT_EMAILS') s.getRange(i + 1, 2).setValue(''); });
+  assert.equal(env.call('isProcurementUser_', 'procurement@example.com'), false);
+  assert.equal(env.call('isProcurementUser_', 'owner@example.com'), true);
+});
+
+test('assertProcurement_ throws for an outsider', () => {
+  const env = freshEnv({ userEmail: 'outsider@example.com' });
+  assert.throws(() => env.call('assertProcurement_'), /Procurement/);
+});

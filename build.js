@@ -11,7 +11,7 @@ const path = require('path');
 
 const SRC = path.join(__dirname, 'src');
 const DIST = path.join(__dirname, 'dist');
-const GS_ORDER = ['Config.gs', 'Util.gs', 'Seed.gs', 'Setup.gs', 'Api.gs', 'Mail.gs', 'Report.gs'];
+const GS_ORDER = ['Config.gs', 'Util.gs', 'Seed.gs', 'Setup.gs', 'Api.gs', 'Mail.gs', 'Report.gs', 'Import.gs'];
 
 function read(f) { return fs.readFileSync(path.join(SRC, f), 'utf8'); }
 

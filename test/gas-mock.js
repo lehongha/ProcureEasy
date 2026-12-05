@@ -101,6 +101,7 @@ class MockRange {
 class MockSpreadsheet {
   constructor() { this.sheets = []; this.active = null; }
   getId() { return 'mock-ss'; }
+  getOwner() { return { getEmail: () => this.ownerEmail }; }
   getSheetByName(n) { return this.sheets.find(s => s.name === n) || null; }
   insertSheet(n) { if (this.getSheetByName(n)) throw new Error('Sheet exists: ' + n); const s = new MockSheet(this, n); this.sheets.push(s); return s; }
   getSheets() { return this.sheets.slice(); }
@@ -125,6 +126,7 @@ function formatDate(d, tz, fmt) {
  */
 function createEnv(opts = {}) {
   const ss = new MockSpreadsheet();
+  ss.ownerEmail = opts.ownerEmail || 'owner@example.com';
   const props = {};
   const cache = {};
   const outbox = [];
@@ -158,6 +160,7 @@ function createEnv(opts = {}) {
       BorderStyle: { SOLID: 'SOLID' }
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
+    Session: { getActiveUser: () => ({ getEmail: () => (opts.userEmail === undefined ? 'procurement@example.com' : opts.userEmail) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock: () => { }, releaseLock: () => { } }) },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
     Utilities: { formatDate, getUuid: () => crypto.randomUUID() },
