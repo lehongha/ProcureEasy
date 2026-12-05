@@ -312,3 +312,55 @@ test('assertProcurement_ throws for an outsider', () => {
   const env = freshEnv({ userEmail: 'outsider@example.com' });
   assert.throws(() => env.call('assertProcurement_'), /Procurement/);
 });
+
+/* planner: rows = [Code, Name, Unit, Price, VAT %, Category, Supplier, Active, Image, Specs] */
+const J = x => JSON.parse(JSON.stringify(x));
+const plan = (env, st, cat) => J(env.call('planCatalogImport_', st, cat));
+const CAT = () => [['A1', 'Pen', 'pcs', 1000, 0.08, 'Office', 'S', true, '', ''], ['B2', 'Pad', 'pcs', 2000, 0.08, 'Office', 'S', true, '', '']];
+
+test('planner: new code is created', () => {
+  const p = plan(freshEnv(), [['C3', 'Ink', 'bt', 5000, '', 'Office', 'S', '', '', '']], CAT());
+  assert.equal(p.creates.length, 1);
+  assert.equal(p.creates[0][0], 'C3');
+  assert.equal(p.creates[0][7], true);
+});
+
+test('planner: price change is an update; identical is unchanged', () => {
+  const p = plan(freshEnv(), [['A1', 'Pen', 'pcs', 1100, '', '', '', '', '', ''], ['B2', 'Pad', 'pcs', 2000, '', '', '', '', '', '']], CAT());
+  assert.equal(p.updates.length, 1);
+  assert.deepEqual([p.updates[0].rowIndex, p.updates[0].priceFrom, p.updates[0].priceTo], [0, 1000, 1100]);
+  assert.equal(p.unchanged, 1);
+});
+
+test('planner: CALL price on a new item creates it inactive; on existing keeps old price', () => {
+  const p = plan(freshEnv(), [['C3', 'Ink', 'bt', 'call', '', '', '', '', '', ''], ['A1', 'Pen', 'pcs', '', '', '', '', '', '', '']], CAT());
+  assert.equal(p.creates[0][7], false);
+  assert.equal(p.creates[0][3], '');
+  assert.equal(p.updates.length, 0);
+  assert.equal(p.unchanged, 1);
+});
+
+test('planner: duplicate code in staging, last wins and is reported', () => {
+  const p = plan(freshEnv(), [['A1', 'Pen', 'pcs', 1100, '', '', '', '', '', ''], ['A1', 'Pen', 'pcs', 1200, '', '', '', '', '', '']], CAT());
+  assert.deepEqual(p.duplicates, ['A1']);
+  assert.equal(p.updates[0].priceTo, 1200);
+});
+
+test('planner: invalid rows reported with 1-based staging line', () => {
+  const p = plan(freshEnv(), [['C3', '', 'bt', 5, '', '', '', '', '', ''], ['D4', 'X', 'bt', 'abc', '', '', '', '', '', ''], ['E5', 'Y', 'bt', -5, '', '', '', '', '', '']], CAT());
+  assert.deepEqual(p.invalid.map(i => i.line), [1, 2, 3]);
+  assert.equal(p.creates.length, 0);
+});
+
+test('planner: missing codes and big price changes', () => {
+  const p = plan(freshEnv(), [['A1', 'Pen', 'pcs', 1400, '', '', '', '', '', '']], CAT());
+  assert.deepEqual(p.missing.map(m => m.code), ['B2']);
+  assert.equal(p.bigChanges.length, 1);
+  const q = plan(freshEnv(), [['A1', 'Pen', 'pcs', 1100, '', '', '', '', '', '']], CAT());
+  assert.equal(q.bigChanges.length, 0);
+});
+
+test('planner: text prices like "62.000" parse to 62000; formulas are not special here', () => {
+  const p = plan(freshEnv(), [['C3', 'Ink', 'bt', '62.000', '', '', '', '', '', '']], CAT());
+  assert.equal(p.creates[0][3], 62000);
+});
