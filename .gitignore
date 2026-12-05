@@ -4,3 +4,9 @@ node_modules/
 Thumbs.db
 .env
 .claude/
+
+# supplier catalogue PDFs (large, not ours to redistribute)
+*.pdf
+*.zip
+__pycache__/
+*.pyc
