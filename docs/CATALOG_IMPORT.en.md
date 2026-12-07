@@ -1,0 +1,40 @@
+# Importing a supplier catalogue
+
+*Phiên bản tiếng Việt: [CATALOG_IMPORT.vi.md](CATALOG_IMPORT.vi.md)*
+
+If your supplier sends a text-based PDF catalogue, `tools/catalog-extract/` can turn it into `catalog/Catalog_import.xlsx` (one row per product, with a `Review` column for rows it could not read confidently), plus `catalog/images/` and `catalog/preview.html`. You can also type or paste the catalogue by hand; the import steps are the same.
+
+Only import catalogues, prices and photos you have the right to use. The `catalog/` folder is git-ignored so they are not published with the code.
+
+Prices are entered **excluding VAT**; the system adds VAT separately (leave `VAT %` blank to use the default).
+
+## Recommended method (3 steps)
+
+1. **Review in Google Sheets (30–60 min).**
+   Upload `Catalog_import.xlsx` to Google Drive → open with Google Sheets. Filter the `Review` column (flags: `name?`, `unit?`, `price?`, `duplicate-in-pdf`). Use `Source page` and `catalog/preview.html` to check against the PDF. Set `Active = Yes` when a row is correct; rows without a price stay `No` until Procurement enters one.
+2. **Load into the system with "Import catalog".**
+   Paste the reviewed rows (columns Code, Name, Unit, Price, VAT %, Category, Supplier, Active, Image, Specs) under the header of the `Catalog Import` sheet (the menu creates it the first time), then run menu **Import catalog**. See "Importing a price list" below. The same steps are used every time the supplier sends a new price list.
+3. **Photos.**
+   Upload `catalog/images/` to a Drive folder shared *Anyone with the link – Viewer*. A small "Import images" menu function (reads the folder, matches file names in the `Image` column, writes `https://lh3.googleusercontent.com/d/<id>=w400`) lets the request page show a thumbnail next to each item. Needs only the `drive.readonly` scope.
+
+## Importing a price list (Procurement only)
+
+1. Open the Sheet → menu **Import catalog** the first time to create the `Catalog Import` sheet (it says it is empty). Only emails in `PROCUREMENT_EMAILS` and the Sheet owner may run it.
+2. Clear old rows, paste the new list under the header. A price of blank or `CALL` keeps the existing price (new items start inactive).
+3. Run **Import catalog**. The preview shows new / changed / unchanged / invalid rows, duplicate codes, how many catalog items are missing from the file, and price changes above 30 % (check these for typos). **OK** applies, **Cancel** aborts.
+4. If active items are missing from the file, you are asked whether to set them `Active = No`. Answer **No** for a partial list (e.g. one category only).
+   Prices must be whole VND numbers (`62000`, or text `62.000`). Text such as `62.5` or `1,5`, a negative number, or a bad VAT marks the row invalid. A price of `0` counts as blank. Format the `Catalog Import` sheet as *Plain text* before pasting so Google Sheets does not reinterpret `62.000` using your locale.
+   The first run asks you to authorise the new "see your email address" permission; the import uses it to check you are Procurement.
+5. Matching is by Code; nothing is ever deleted. Each import and each price change is logged in the `History` sheet (Request ID `CATALOG`). Running the same list again changes nothing.
+
+## Suggested system changes (not built yet)
+
+- **Item picker for ~1,200 items:** add a category filter and search by code/name (the current single list is fine for 41 items but heavy on phones for 1,200).
+- **"Price on request" items:** let Procurement quote the price after the request is submitted, instead of blocking the request.
+
+## Known limits of the automatic extraction
+
+- Names of items in price tables are built from the table title + the size/spec cell, so some read awkwardly – check the flagged ones.
+- A photo can be shared by several rows (one photo per table), and a few photos include a thin decorative strip.
+- Colour variants are separate codes (e.g. `010105010-2` Yellow, `-3` Pink); the colour is appended to the name.
+- Extraction is tuned to one supplier's layout; another supplier's PDF may need small changes in `tools/catalog-extract/`.

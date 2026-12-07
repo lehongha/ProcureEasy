@@ -1,0 +1,16 @@
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.claude/
+
+# supplier catalogue PDFs (large, not ours to redistribute)
+*.pdf
+*.zip
+__pycache__/
+*.pyc
+~$*
+
+# supplier catalogue output (photos and price lists belong to the supplier; keep them private)
+catalog/
